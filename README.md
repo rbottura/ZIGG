@@ -20,7 +20,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 57 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
+npm test           # 60 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
 npm run build      # typecheck + production build
 ```
 
@@ -394,6 +394,15 @@ by `npm test`:
 Every stage photograph *and* every sticker graphic is inlined, so there is no
 folder to keep alongside it and no path to break. Import validates before it
 writes, and warns per stage if an image did not arrive.
+
+**Validation has two strengths, and the difference matters.** The editor's live
+panel is strict: a stage with no answer is red, because it is a thing you must
+fix before anyone can play. Import is not, because an unfinished stage in a
+file is a *draft* — and a folder bulk-added from camera filenames is nothing
+but drafts. Refusing the file would destroy the evening's work that made it, to
+enforce a to-do list. So completeness relaxes on import and structure does not:
+a pack missing answers comes in and is flagged, a file that is not a pack is
+still refused.
 
 What the file does **not** carry is everything in the `kv` store: the player
 roster, `RulesConfig`, theme, and the score log. Those are per-browser, and a

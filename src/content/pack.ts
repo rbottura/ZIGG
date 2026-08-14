@@ -27,6 +27,23 @@ export type ValidationResult = {
   pack: Pack | null;
 };
 
+export type ValidateOptions = {
+  /**
+   * Whether an unfinished stage is fatal. Two callers, two answers.
+   *
+   * The editor's live panel is `strict` (the default): a stage with no answer
+   * is red, because it is a thing the author must fix before anyone can play
+   * the pack. That is a to-do list.
+   *
+   * **Import is not strict.** An unfinished stage in a file is a *draft*, and
+   * refusing the whole file over it would throw away the evening's work that
+   * produced it — which is exactly what a folder of `IMG_4823.JPG` bulk-added
+   * and exported half-named will hand you. Structure is still enforced: what
+   * relaxes is completeness, never whether the thing is a pack at all.
+   */
+  strict?: boolean;
+};
+
 export const MAX_HINTS = 5;
 export const DEFAULT_REVEAL_MS = 30_000;
 /** Beyond this an inlined export starts to hurt. §15 asks for a warning. */
@@ -96,12 +113,17 @@ export function normaliseFaceRect(rect: Rect): Rect {
 // Validation
 // ---------------------------------------------------------------------------
 
-export function validatePack(input: unknown): ValidationResult {
+export function validatePack(input: unknown, options: ValidateOptions = {}): ValidationResult {
   const issues: ValidationIssue[] = [];
   const fail = (message: string): ValidationResult => {
     issues.push({ level: 'error', message });
     return { ok: false, issues, pack: null };
   };
+
+  // Everything below that reports at this level is a thing the author can fix
+  // in the editor. Everything that reports at `'error'` unconditionally means
+  // the file is not a pack, and no amount of editing would make it one.
+  const unfinished: IssueLevel = options.strict === false ? 'warning' : 'error';
 
   if (!isRecord(input)) return fail('Not an object.');
   if (input.version !== 1) return fail(`Unsupported pack version: ${String(input.version)}.`);
@@ -125,24 +147,26 @@ export function validatePack(input: unknown): ValidationResult {
     const answer = typeof raw.answer === 'string' ? raw.answer.trim() : '';
     if (!answer) {
       at(
-        'error',
+        unfinished,
         stickers
           ? `Stage ${index + 1} has no caption. A sticker round still needs a title for the photo.`
           : `Stage ${index + 1} has no answer.`,
       );
     }
-    if (typeof raw.imageId !== 'string' || !raw.imageId) at('error', `Stage ${index + 1} has no image.`);
+    if (typeof raw.imageId !== 'string' || !raw.imageId) {
+      at(unfinished, `Stage ${index + 1} has no image.`);
+    }
 
     const faces = parseFaces(raw.faces);
     const label = answer || `Stage ${index + 1}`;
 
     if (stickers) {
       if (faces.length === 0) {
-        at('error', `“${label}” is a sticker round with no faces on it — place at least one.`);
+        at(unfinished, `“${label}” is a sticker round with no faces on it — place at least one.`);
       }
       const unnamed = faces.filter((f) => !f.name).length;
       if (unnamed > 0) {
-        at('error', `“${label}” has ${unnamed} sticker${unnamed === 1 ? '' : 's'} with no name behind ${unnamed === 1 ? 'it' : 'them'}.`);
+        at(unfinished, `“${label}” has ${unnamed} sticker${unnamed === 1 ? '' : 's'} with no name behind ${unnamed === 1 ? 'it' : 'them'}.`);
       }
       // Two identically-named faces make the answer ambiguous: naming one and
       // having the other stay masked reads as a bug to the player.
@@ -277,7 +301,10 @@ export async function importPackFile(raw: unknown): Promise<ValidationResult> {
     return { ok: false, issues: [{ level: 'error', message: 'Missing "zigg-pack" format marker.' }], pack: null };
   }
 
-  const result = validatePack(raw.pack);
+  // Not strict: a half-authored pack must survive its own export. Refusing to
+  // re-import the file the editor just wrote is the worst outcome available —
+  // it destroys work to enforce a to-do list.
+  const result = validatePack(raw.pack, { strict: false });
   if (!result.ok || !result.pack) return result;
 
   const blobs = isRecord(raw.images) ? raw.images : {};

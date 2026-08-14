@@ -978,3 +978,57 @@ test('bulk import: a camera prefix inside a real name does not blank it', () => 
   assert.equal(answerFromFilename('imgur-logo.png'), 'Imgur Logo');
   assert.equal(answerFromFilename('scandinavia.jpg'), 'Scandinavia');
 });
+
+test('a half-authored pack survives its own export', () => {
+  // What bulk import produces from a folder of phone photographs: an image on
+  // every stage, an answer on only the ones whose filename carried a name.
+  // Export does not validate, so this shape reaches a .zigg.json — and the
+  // importer refusing it would destroy the work that made it.
+  const drafts = {
+    id: 'pk',
+    name: 'Family quiz',
+    version: 1,
+    stages: [
+      { ...stage(), id: 'a', answer: 'Marie Curie' },
+      { ...stage(), id: 'b', answer: '' },
+      { ...stage(), id: 'c', answer: '' },
+    ],
+  };
+
+  const strict = validatePack(drafts);
+  assert.equal(strict.ok, false, "the editor's own panel still says these must be fixed");
+  assert.equal(strict.issues.filter((i) => i.level === 'error').length, 2);
+
+  const onImport = validatePack(drafts, { strict: false });
+  assert.equal(onImport.ok, true, 'but import accepts the draft rather than throwing it away');
+  assert.equal(onImport.pack?.stages.length, 3, 'every stage survives, blank answers included');
+  assert.equal(onImport.issues.filter((i) => i.level === 'error').length, 0);
+  assert.equal(
+    onImport.issues.filter((i) => i.level === 'warning').length,
+    2,
+    'the unfinished stages are still reported, just not fatally',
+  );
+});
+
+test('lenient import still refuses a file that is not a pack', () => {
+  // What relaxes is completeness, never structure.
+  for (const bad of [
+    null,
+    'a string',
+    { name: 'p', version: 2, stages: [] },
+    { name: 'p', version: 1 },
+    { name: '   ', version: 1, stages: [] },
+  ]) {
+    assert.equal(validatePack(bad, { strict: false }).ok, false, `${JSON.stringify(bad)} is refused`);
+  }
+});
+
+test('an unfinished sticker round is a draft on import, an error in the editor', () => {
+  const raw = { ...stickerStage(), faces: [{ id: 'f1', rect: { x: 0.1, y: 0.1, w: 0.2, h: 0.2 }, name: '' }] };
+  const pack = { id: 'pk', name: 'p', version: 1, stages: [raw] };
+
+  assert.equal(validatePack(pack).ok, false, 'a nameless sticker is red while authoring');
+  const imported = validatePack(pack, { strict: false });
+  assert.equal(imported.ok, true, 'but the file still imports');
+  assert.equal(imported.pack?.stages[0]!.faces.length, 1, 'and the face is not dropped');
+});

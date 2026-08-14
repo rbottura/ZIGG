@@ -363,14 +363,28 @@ export async function createEditorScreen(deps: {
 
   // --- Validation ----------------------------------------------------------
 
-  function renderIssues(): void {
+  /**
+   * Beyond this the panel stops being a list of things to do and becomes a
+   * wall — and a bulk-added folder of camera filenames produces exactly one
+   * issue per stage.
+   */
+  const MAX_LISTED_ISSUES = 8;
+
+  function fillIssues(headline: string | null, issues: ValidationIssue[]): void {
     clear(issuesBox);
-    const result = validatePack(pack);
-    if (result.issues.length === 0) {
-      issuesBox.appendChild(el('div', { class: 'notice', text: 'Pack validates cleanly.' }));
-      return;
+    if (headline) issuesBox.appendChild(el('div', { class: 'notice', text: headline }));
+    for (const issue of issues.slice(0, MAX_LISTED_ISSUES)) {
+      issuesBox.appendChild(issueLine(issue));
     }
-    for (const issue of result.issues) issuesBox.appendChild(issueLine(issue));
+    const hidden = issues.length - MAX_LISTED_ISSUES;
+    if (hidden > 0) {
+      issuesBox.appendChild(el('div', { class: 'notice', text: `…and ${hidden} more.` }));
+    }
+  }
+
+  function renderIssues(): void {
+    const result = validatePack(pack);
+    fillIssues(result.issues.length === 0 ? 'Pack validates cleanly.' : null, result.issues);
   }
 
   function issueLine(issue: ValidationIssue): HTMLElement {
@@ -378,6 +392,23 @@ export async function createEditorScreen(deps: {
       class: `notice ${issue.level === 'error' ? 'notice--error' : 'notice--warn'}`,
       text: issue.message,
     });
+  }
+
+  /**
+   * A one-off report in place of the live validation panel.
+   *
+   * Scrolling it into view is the point: the panel sits at the bottom of a
+   * sidebar that scrolls, so an import that lands entirely below the fold is
+   * indistinguishable from an import that did nothing at all.
+   */
+  function report(headline: string | null, issues: ValidationIssue[]): void {
+    fillIssues(headline, issues);
+    issuesBox.scrollIntoView({ block: 'nearest' });
+  }
+
+  /** Resolves after the browser has actually painted, not merely been asked to. */
+  function painted(): Promise<void> {
+    return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
   }
 
   function renderAll(): void {
@@ -415,18 +446,47 @@ export async function createEditorScreen(deps: {
   on(importInput, 'change', async () => {
     const file = importInput.files?.[0];
     if (!file) return;
+
+    // Parsing a pack with its photographs inlined as base64, then decoding
+    // every one of them, is seconds of blocked main thread on a real pack.
+    // Saying so before it starts is the difference between "importing…" and
+    // an editor that appears to have ignored the click.
+    const mb = file.size / 1024 / 1024;
+    report(`Reading ${file.name} — ${mb.toFixed(1)} MB. Decoding the images can take a moment…`, []);
+    await painted();
+
     try {
       const parsed = JSON.parse(await file.text()) as unknown;
       const result = await importPackFile(parsed);
-      clear(issuesBox);
-      for (const issue of result.issues) issuesBox.appendChild(issueLine(issue));
-      if (result.ok && result.pack) {
-        await packs.save(result.pack);
-        await reloadPacks(result.pack.id);
+
+      if (!result.ok || !result.pack) {
+        report('Import refused — nothing was changed.', result.issues);
+        importInput.value = '';
+        return;
       }
+
+      const imported = result.pack;
+      await packs.save(imported);
+      // Reload first. It re-renders, and re-rendering rebuilds the validation
+      // panel from scratch — so the import's own report has to be written
+      // *after* it, or it is wiped by the thing meant to display it.
+      await reloadPacks(imported.id);
+
+      const blank = imported.stages.filter((s) => !s.answer).length;
+      const headline =
+        `Imported “${imported.name}” — ${count(imported.stages.length, 'stage')}` +
+        (blank ? `, ${blank} still without an answer.` : '.');
+      report(headline, result.issues);
+      announce(headline);
     } catch (err) {
-      clear(issuesBox);
-      issuesBox.appendChild(issueLine({ level: 'error', message: `Could not read that file: ${String(err)}` }));
+      console.error('[zigg] pack import failed:', err);
+      report(null, [
+        { level: 'error', message: `Could not read that file: ${String(err)}` },
+        {
+          level: 'warning',
+          message: 'A pack file is the .zigg.json written by Export — not an image, and not a folder.',
+        },
+      ]);
     }
     importInput.value = '';
   });
