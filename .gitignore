@@ -1,0 +1,19 @@
+node_modules
+dist
+.vite
+*.local
+
+# Exported packs. Content, not code — and with images inlined as base64 they
+# are far too heavy for git. Carry them by hand or by upload.
+*.zigg.json
+
+# Editor and OS noise
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*

@@ -1,0 +1,4 @@
+# Normalise line endings so moving between machines never shows up as a diff.
+# The tree is LF today; keeping it LF in the working copy too avoids a one-off
+# CRLF conversion of every file on checkout.
+* text=auto eol=lf

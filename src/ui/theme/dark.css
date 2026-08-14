@@ -1,0 +1,51 @@
+/*
+ * Darkroom — the default theme.
+ *
+ * Warm neutral greys, never blue-black: a cool grey shifts how you read the
+ * colours in a photograph, and the photograph is the entire interface. The one
+ * accent is safelight amber, used only where the eye has to go. Nothing else
+ * on screen is allowed to be saturated, so the image always wins.
+ */
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #1a1816;
+  --surface: #221f1c;
+  --surface-2: #2b2724;
+  --surface-3: #38332d;
+  --stage-bg: #0e0d0c;
+
+  --line: #383229;
+  --line-strong: #554d43;
+
+  --text: #f1ece4;
+  --text-muted: #b2aa9e;
+  --text-faint: #7c756a;
+
+  --accent: #e8a13c;
+  --accent-strong: #f7bb5c;
+  --accent-contrast: #211809;
+  --accent-soft: #392b16;
+
+  --positive: #63c193;
+  --positive-soft: #1d3a2f;
+  --negative: #e4735f;
+  --negative-soft: #40241e;
+
+  --focus: #8ed3ea;
+  --overlay: rgb(12 11 10 / 78%);
+  --shadow-color: rgb(0 0 0 / 38%);
+
+  /* Eight players, spread across the hue circle and separated by lightness as
+     well as hue, because hue alone fails for common colour-vision
+     deficiencies. Every appearance is paired with the player's number. */
+  --player-1: #f2705e;
+  --player-2: #59b6ea;
+  --player-3: #4bc38d;
+  --player-4: #ecd05f;
+  --player-5: #8e9bf7;
+  --player-6: #ef9a3c;
+  --player-7: #e389c8;
+  --player-8: #b9c2cb;
+}

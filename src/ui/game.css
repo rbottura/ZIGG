@@ -1,0 +1,1100 @@
+/* Screens, stage, controls, and the multiplayer chrome. Tokens only. */
+
+/* --- Shell --------------------------------------------------------------- */
+
+.screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.screen--center {
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-5);
+}
+
+.brand {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-wider);
+  text-transform: uppercase;
+}
+
+.brand em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.card {
+  width: 100%;
+  max-width: 34rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-3);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-1);
+}
+
+.card--wide { max-width: 56rem; }
+.card--full { max-width: 76rem; }
+
+/* --- Play layout --------------------------------------------------------- */
+
+.play {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  /* Row 1 is the scrubber: taller than the old 3px readout because it is now
+     something you grab. Row 3 collapses when the stage has no title. */
+  grid-template-rows: 1rem var(--topbar-h) auto minmax(0, 1fr) auto;
+}
+
+/* Every row is placed explicitly, and that is load-bearing.
+ *
+ * The title band is `display: none` on a stage without a title, which removes
+ * it from grid layout — and with auto-placement the rows below it each shift
+ * up by one. `.play__body` would land in the `auto` row, and because `.stage`
+ * is a `container-type: size` element it reports no content height, so that
+ * row collapses to zero: `100cqh` becomes 0, the frame resolves to 0×0, and
+ * the photograph vanishes while its `<img>` sits there perfectly loaded.
+ */
+.play__progress { grid-row: 1; }
+.play__top      { grid-row: 2; }
+.play__title    { grid-row: 3; }
+.play__body     { grid-row: 4; }
+.play__controls { grid-row: 5; }
+
+/* --- The scrubber --------------------------------------------------------
+
+   The progress readout and the seek control are the same object. A range
+   input carries the drag, the arrow keys and the screen-reader semantics; the
+   track is painted from `--p`, which play.ts keeps in step with the clock.  */
+
+.play__progress {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.play__progress::-webkit-slider-runnable-track {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--track-fill, var(--accent)) calc(var(--p, 0) * 100%),
+    var(--surface-2) 0
+  );
+}
+
+.play__progress::-moz-range-track {
+  height: 3px;
+  background: linear-gradient(
+    to right,
+    var(--track-fill, var(--accent)) calc(var(--p, 0) * 100%),
+    var(--surface-2) 0
+  );
+}
+
+.play__progress::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 11px;
+  height: 11px;
+  margin-top: -4px;
+  border-radius: var(--radius-pill);
+  background: var(--track-fill, var(--accent));
+  border: 2px solid var(--bg);
+  cursor: grab;
+}
+
+.play__progress::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: var(--radius-pill);
+  background: var(--track-fill, var(--accent));
+  border: 2px solid var(--bg);
+  cursor: grab;
+}
+
+.play__progress:active::-webkit-slider-thumb { cursor: grabbing; }
+.play__progress:active::-moz-range-thumb { cursor: grabbing; }
+
+/* The hold reads as dead time, so it is grey until the reveal starts. */
+.play__progress[data-phase='HOLD'] {
+  --track-fill: var(--text-faint);
+}
+
+/* --- Round title ---------------------------------------------------------
+
+   Between the controls and the photograph. Titles are shown during play, so
+   authors must keep them free of the answer on a zoom round.                */
+
+.play__title {
+  padding: var(--space-2) var(--space-5) 0;
+  text-align: center;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}
+
+.play__title[hidden] { display: none; }
+
+.play__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-inline: var(--space-5);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  transition: opacity var(--dur-base) var(--ease);
+}
+
+/* §17: the chrome recedes while the reveal is running. The guess controls
+   never do — receding the thing you have to press is not restraint. */
+.play[data-running='true'] .play__top {
+  opacity: 0.45;
+}
+
+.play__top:hover,
+.play__top:focus-within {
+  opacity: 1;
+}
+
+.play__count {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.play__body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  padding: 0 var(--space-5) var(--space-4);
+}
+
+.play__controls {
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+  padding: var(--space-4) var(--space-5);
+  padding-bottom: max(var(--space-4), env(safe-area-inset-bottom));
+}
+
+/* --- The stage ----------------------------------------------------------- */
+
+.stage {
+  container-type: size;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+
+.stage__frame {
+  position: relative;
+  /* Container units keep the frame exactly the image's aspect at any size,
+     which is what makes the transform in ui/stage.ts resolution-independent. */
+  width: min(100cqw, calc(100cqh * var(--frame-aspect, 1.3333)));
+  aspect-ratio: var(--frame-aspect, 1.3333);
+  overflow: hidden;
+  border-radius: var(--radius-3);
+  background: var(--stage-bg);
+  box-shadow: var(--shadow-2);
+  outline: 1px solid var(--line);
+  outline-offset: 0;
+  transition: outline-color var(--dur-base) var(--ease);
+}
+
+.stage__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* The frame is the image's own aspect, so `fill` is `contain` without the
+     sub-pixel letterbox that would break the coordinate mapping. */
+  object-fit: fill;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* A frame with no image says so. An anonymous grey box is indistinguishable
+   from a very dark photograph, which makes a missing blob look like a broken
+   transform. */
+.stage.is-empty .stage__frame {
+  background: var(--surface-2);
+}
+
+.stage.is-empty .stage__frame::after {
+  content: 'No image for this round';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* --- Stickers ------------------------------------------------------------
+
+   The masks on a sticker round. They share the frame's coordinate space with
+   the photograph, and the photo is never transformed on these stages, so a
+   percentage offset lands exactly where the author drew the box.            */
+
+.stickers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.sticker {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-2);
+  /* Opaque, not blurred: a blur of a face is still a face, and the round is
+     unplayable the moment someone can squint past the mask. */
+  background: var(--surface-2);
+  outline: 1px solid var(--line);
+  box-shadow: var(--shadow-1);
+  transition:
+    opacity var(--dur-slow) var(--ease) var(--peel-delay, 0ms),
+    transform var(--dur-slow) var(--ease) var(--peel-delay, 0ms);
+}
+
+/* An uploaded graphic covers the tile; `cover` because the box takes the
+   face's aspect and a stretched cartoon head looks broken. */
+.sticker--art {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.sticker__mark {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+  color: var(--text-faint);
+  user-select: none;
+}
+
+.sticker.is-peeled {
+  opacity: 0;
+  /* Peels up and away rather than dissolving, so the eye is pulled to the
+     face that just appeared. */
+  transform: translateY(-12%) rotate(-4deg) scale(0.94);
+}
+
+/* The debug bar's peek: show me what's under all of them. */
+.stage.is-unmasked .sticker {
+  opacity: 0.12;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sticker { transition-duration: 1ms; transition-delay: 0ms; }
+  .sticker.is-peeled { transform: none; }
+}
+
+.stage.is-peeking .stage__frame {
+  outline: 2px solid var(--accent);
+}
+
+.stage.is-correct .stage__frame {
+  outline: 3px solid var(--positive);
+}
+
+.stage.is-incorrect .stage__frame {
+  outline: 3px solid var(--negative);
+}
+
+/* Paused deliberately draws nothing over the photograph — the transport's
+   play icon is the indicator, and a word across the image hid the thing the
+   host paused in order to look at. */
+
+/* --- Hints --------------------------------------------------------------- */
+
+.hints {
+  width: 15rem;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  align-content: start;
+  overflow-y: auto;
+}
+
+.hints:empty {
+  display: none;
+}
+
+.hint {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-2);
+  font-size: var(--text-sm);
+  animation: hint-in var(--dur-base) var(--ease);
+}
+
+.hint__n {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--accent);
+  padding-top: 0.15em;
+}
+
+.hint--locked {
+  border-left-color: var(--line-strong);
+  color: var(--text-faint);
+}
+
+@keyframes hint-in {
+  from { opacity: 0; transform: translateX(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint { animation: none; }
+}
+
+/* --- Guess controls ------------------------------------------------------ */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 62rem;
+  margin-inline: auto;
+  width: 100%;
+}
+
+.modes {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.mode {
+  --btn-bg: transparent;
+  --btn-line: var(--line);
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.2;
+  padding-block: var(--space-2);
+}
+
+.mode.is-active {
+  --btn-bg: var(--accent-soft);
+  --btn-line: var(--accent);
+  color: var(--text);
+}
+
+.mode__pts {
+  font-size: var(--text-2xs);
+  color: var(--text-faint);
+}
+
+.mode.is-active .mode__pts {
+  color: var(--accent);
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.option {
+  min-height: 3.25rem;
+  font-size: var(--text-md);
+  white-space: normal;
+}
+
+.cash {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.cash .input {
+  font-size: var(--text-md);
+  min-height: 3rem;
+}
+
+.cash.is-rejected .input {
+  border-color: var(--negative);
+  animation: shake var(--dur-base) var(--ease);
+}
+
+/* A name you already got is not an error — acknowledge it and move on. */
+.cash.is-repeat .input {
+  border-color: var(--accent);
+  animation: nudge var(--dur-base) var(--ease);
+}
+
+@keyframes shake {
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
+
+@keyframes nudge {
+  50% { transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cash.is-rejected .input,
+  .cash.is-repeat .input { animation: none; }
+}
+
+.tally {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-md);
+}
+
+.worth {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.worth__value {
+  font-size: var(--text-lg);
+  color: var(--accent);
+  font-weight: var(--weight-medium);
+}
+
+.worth--spent .worth__value {
+  color: var(--text-faint);
+}
+
+/* --- Buzzer -------------------------------------------------------------- */
+
+.buzz {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  min-height: 3.25rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-3);
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-wide);
+  background: transparent;
+  width: 100%;
+  cursor: pointer;
+}
+
+.buzz:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.buzz[disabled] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* --- Players ------------------------------------------------------------- */
+
+.playerstrip {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.ptag {
+  --c: var(--player-1);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in oklab, var(--c) 55%, transparent);
+  background: color-mix(in oklab, var(--c) 12%, transparent);
+  font-size: var(--text-xs);
+}
+
+.ptag__n {
+  display: grid;
+  place-items: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: var(--radius-pill);
+  background: var(--c);
+  color: var(--bg);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-bold);
+  font-family: var(--font-mono);
+}
+
+.ptag.is-out {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+
+.players {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.playerbtn {
+  --c: var(--player-1);
+  --btn-bg: color-mix(in oklab, var(--c) 16%, var(--surface));
+  --btn-line: var(--c);
+  min-height: 4.5rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-md);
+}
+
+.playerbtn:disabled {
+  filter: grayscale(1);
+  opacity: 0.3;
+}
+
+.playerbtn__key {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  color: var(--text-muted);
+  letter-spacing: var(--tracking-wide);
+}
+
+/* --- Overlays ------------------------------------------------------------ */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: var(--space-5);
+  background: var(--overlay);
+  backdrop-filter: blur(8px);
+  animation: fade-in var(--dur-base) var(--ease);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.overlay__card {
+  width: 100%;
+  max-width: 44rem;
+  max-height: 100%;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-3);
+  padding: var(--space-6);
+  box-shadow: var(--shadow-2);
+}
+
+.overlay__card--wide { max-width: 64rem; }
+
+.bigname {
+  --c: var(--player-1);
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  color: var(--c);
+  line-height: var(--leading-tight);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.bigname .ptag__n {
+  width: 2rem;
+  height: 2rem;
+  font-size: var(--text-sm);
+}
+
+.verdicts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+.verdicts .btn {
+  min-height: 5rem;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-lg);
+}
+
+/* --- Result -------------------------------------------------------------- */
+
+.result__answer {
+  font-size: var(--text-2xl);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+}
+
+.result__title {
+  color: var(--text-muted);
+  font-size: var(--text-md);
+}
+
+.result__score {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.result__score.is-positive { color: var(--positive); }
+.result__score.is-negative { color: var(--negative); }
+
+/* The sticker round's roll call: everyone in the photo, hits and misses. */
+.faceroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.faceroll__item {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  font-size: var(--text-md);
+}
+
+.faceroll__tick {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.faceroll__item.is-named .faceroll__tick { color: var(--positive); }
+
+.faceroll__item.is-missed {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--line);
+}
+.result__score.is-zero { color: var(--text-faint); }
+
+/* --- Scoreboard ---------------------------------------------------------- */
+
+.board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.board__row {
+  --c: var(--player-1);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.board__row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--share, 0) * 100%);
+  background: color-mix(in oklab, var(--c) 18%, transparent);
+  transition: width var(--dur-slow) var(--ease);
+}
+
+.board__row > * {
+  position: relative;
+}
+
+.board__rank {
+  font-family: var(--font-mono);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.board__name {
+  font-weight: var(--weight-medium);
+}
+
+.board__total {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+}
+
+.board__row.is-leader .board__rank {
+  color: var(--accent);
+}
+
+/* --- Podium -------------------------------------------------------------- */
+
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin-block: var(--space-5);
+}
+
+.podium__slot {
+  --c: var(--player-1);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-2);
+  border-radius: var(--radius-2) var(--radius-2) 0 0;
+  background: color-mix(in oklab, var(--c) 18%, var(--surface));
+  border: 1px solid color-mix(in oklab, var(--c) 45%, transparent);
+  border-bottom: none;
+  text-align: center;
+}
+
+.podium__slot--1 { min-height: 11rem; }
+.podium__slot--2 { min-height: 8.5rem; }
+.podium__slot--3 { min-height: 7rem; }
+
+.podium__score {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-bold);
+}
+
+/* --- Breakdown table ----------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table.grid {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+table.grid th,
+table.grid td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+table.grid th {
+  font-size: var(--text-2xs);
+  letter-spacing: var(--tracking-wide);
+  text-transform: uppercase;
+  color: var(--text-faint);
+  font-weight: var(--weight-medium);
+}
+
+table.grid td.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* --- Correction ---------------------------------------------------------- */
+
+.correction {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.correction__side {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.evrow {
+  display: grid;
+  grid-template-columns: auto minmax(7rem, 1fr) auto auto auto;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+}
+
+.evrow__stage {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.evrow__points {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  min-width: 4rem;
+  text-align: right;
+}
+
+.evrow .select,
+.evrow .input {
+  min-height: 2rem;
+  padding-block: var(--space-1);
+  font-size: var(--text-sm);
+  width: auto;
+}
+
+/* --- Debug bar ----------------------------------------------------------- */
+
+/* In flow rather than fixed, so it can never sit on top of the guess controls
+   — the one thing on screen that must always be reachable. */
+/* --- The buzz panel ------------------------------------------------------
+
+   Attribution and adjudication, inline where the Buzz button was. They used to
+   be modal overlays that blurred the whole screen — including the photograph
+   the room is trying to name. Buzzing freezes the reveal so everyone can keep
+   studying that frame; covering it fought the mechanic.                     */
+
+.play__panel {
+  animation: fade-in var(--dur-fast) var(--ease);
+}
+
+.play__panel.is-open {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-3);
+  background: var(--surface-2);
+  padding: var(--space-4);
+}
+
+/* The card was written for a 44rem modal; inline it gets the full width. */
+.play__panel .verdicts .btn {
+  min-height: 3.5rem;
+}
+
+.play__panel .bigname {
+  font-size: var(--text-xl);
+}
+
+/* --- The answer window ---------------------------------------------------
+
+   A bar that empties rather than a number ticking down: digits pull the
+   room's eyes off the player who is trying to speak.                        */
+
+.countdown {
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3, var(--surface));
+  overflow: hidden;
+}
+
+.countdown__fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--left, 1) * 100%);
+  background: var(--accent);
+  transition: width var(--dur-fast) linear, background var(--dur-base) var(--ease);
+}
+
+.countdown.is-urgent .countdown__fill {
+  background: var(--negative);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .countdown__fill { transition: none; }
+  .play__panel { animation: none; }
+}
+
+.ptag__cd {
+  font-size: var(--text-2xs);
+  opacity: 0.85;
+}
+
+.rule {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: var(--space-2) 0;
+  width: 100%;
+}
+
+/* --- Transport -----------------------------------------------------------
+
+   The player-facing controls, directly under the progress bar. They recede
+   with the rest of the chrome while the reveal runs, and come back on hover
+   or focus.                                                                 */
+
+.transport {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.transport__sep {
+  width: 1px;
+  height: 1.1rem;
+  margin-inline: var(--space-1);
+  background: var(--line);
+}
+
+.tbtn {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color var(--dur-fast) var(--ease),
+    background var(--dur-fast) var(--ease);
+}
+
+.tbtn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.tbtn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* Paused is a state, not an action, so the control carries the accent. */
+.tbtn--play.is-paused {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tbtn__icon {
+  width: 1.05rem;
+  height: 1.05rem;
+  fill: currentColor;
+  pointer-events: none;
+}
+
+/* --- Home / lobby -------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-3);
+}
+
+.tile {
+  --btn-bg: var(--surface-2);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  min-height: 6rem;
+  text-align: left;
+}
+
+.tile__title {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.tile__sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  font-weight: var(--weight-normal);
+}
+
+.roster {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.roster__item {
+  --c: var(--player-1);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+  border-left: 3px solid var(--c);
+}
+
+/* --- Responsive ---------------------------------------------------------- */
+
+@media (max-width: 860px) {
+  .play__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-inline: var(--space-3);
+  }
+
+  .hints {
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: var(--space-1);
+  }
+
+  .hint {
+    flex: 0 0 auto;
+    max-width: 18rem;
+  }
+
+  .play__controls {
+    padding-inline: var(--space-3);
+  }
+
+  .correction {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .correction__side {
+    position: static;
+  }
+
+  .evrow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .options {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .podium {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .podium__slot {
+    min-height: 0;
+    border-radius: var(--radius-2);
+    border-bottom: 1px solid color-mix(in oklab, var(--c) 45%, transparent);
+  }
+
+  .card,
+  .overlay__card {
+    padding: var(--space-4);
+  }
+}

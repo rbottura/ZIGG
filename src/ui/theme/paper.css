@@ -1,0 +1,48 @@
+/*
+ * Paper — a second theme, and the proof that adding one costs exactly one file.
+ *
+ * Nothing else in the app knows this exists beyond the name in the theme
+ * switcher. Same darkroom logic inverted: warm paper stock, ink-brown text,
+ * and a stage surround that stays dark so the photograph is never lit from
+ * behind by the page.
+ */
+
+[data-theme='paper'] {
+  color-scheme: light;
+
+  --bg: #efe9de;
+  --surface: #faf6ef;
+  --surface-2: #e8e1d4;
+  --surface-3: #dbd2c1;
+  --stage-bg: #2a2622;
+
+  --line: #d3c9b7;
+  --line-strong: #ab9f8b;
+
+  --text: #201c17;
+  --text-muted: #5b5247;
+  --text-faint: #8a8074;
+
+  --accent: #a8600c;
+  --accent-strong: #8d4f06;
+  --accent-contrast: #fff9f0;
+  --accent-soft: #f4e3c8;
+
+  --positive: #1c7350;
+  --positive-soft: #d9ebe1;
+  --negative: #a93726;
+  --negative-soft: #f5ddd7;
+
+  --focus: #17618a;
+  --overlay: rgb(38 32 26 / 55%);
+  --shadow-color: rgb(70 58 44 / 18%);
+
+  --player-1: #c33e2b;
+  --player-2: #1c6b98;
+  --player-3: #0e7a55;
+  --player-4: #866400;
+  --player-5: #4750bf;
+  --player-6: #a95e10;
+  --player-7: #9e3b84;
+  --player-8: #55606b;
+}

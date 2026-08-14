@@ -1,0 +1,422 @@
+/* Editor. Rough but functional — and still tokens only. */
+
+.editor {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.editor__top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.editor__top .select {
+  width: auto;
+  min-width: 10rem;
+}
+
+.editor__top .input {
+  width: auto;
+  min-width: 12rem;
+  flex: 1;
+  max-width: 22rem;
+}
+
+.editor__body {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 22rem minmax(0, 1fr);
+}
+
+.editor__side {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.editor__main {
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-5);
+}
+
+.editor__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 58rem;
+}
+
+.editor__stages {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.editor__stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface-2);
+}
+
+.editor__stage.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.editor__pick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  border-radius: var(--radius-2);
+}
+
+.editor__thumb {
+  width: 3rem;
+  height: 2.25rem;
+  border-radius: var(--radius-1);
+  background: var(--stage-bg) center / cover no-repeat;
+  border: 1px solid var(--line);
+  flex: none;
+}
+
+.editor__stagemeta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--text-sm);
+}
+
+.editor__stagemeta > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.editor__stagemeta > .faint {
+  font-size: var(--text-2xs);
+}
+
+.editor__stageactions {
+  display: flex;
+  padding-right: var(--space-1);
+}
+
+/* --- Bulk add -------------------------------------------------------------
+
+   Directly under the stage list, because a run of photographs is how a pack
+   actually starts — not something to find behind a menu once.               */
+
+.editor__bulk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  background: var(--surface);
+}
+
+.editor__bulk .row {
+  gap: var(--space-2);
+}
+
+.editor__bulk .btn {
+  flex: 1;
+}
+
+.editor__bulk .faint {
+  font-size: var(--text-2xs);
+  line-height: 1.45;
+}
+
+.editor__bulkopt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* Reserves its line, so a progress count appearing doesn't shove the
+   validation panel down the page on every import. */
+.editor__bulkstatus {
+  min-height: 1.45em;
+}
+
+.editor__reserved {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  padding: var(--space-3);
+  background: var(--surface);
+}
+
+.editor__reserved summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.editor__reserved .row {
+  align-items: flex-end;
+  margin-top: var(--space-3);
+}
+
+.editor__reserved .field {
+  flex: 1;
+  min-width: 8rem;
+}
+
+/* --- Cropper ------------------------------------------------------------- */
+
+.cropper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16rem;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.cropper__canvas {
+  position: relative;
+  aspect-ratio: var(--frame-aspect, 1.3333);
+  width: 100%;
+  background: var(--stage-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.cropper__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.cropper__rect {
+  position: absolute;
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 100vmax color-mix(in oklab, var(--stage-bg) 72%, transparent);
+  cursor: move;
+  pointer-events: none;
+}
+
+.cropper__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.cropper__preview {
+  width: 100%;
+  aspect-ratio: var(--frame-aspect, 1.3333);
+  container-type: size;
+}
+
+.cropper__preview .stage__frame {
+  box-shadow: none;
+  outline: 1px solid var(--line-strong);
+}
+
+/* --- Round type ---------------------------------------------------------- */
+
+.kinds {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.kind {
+  justify-content: flex-start;
+  text-align: left;
+  padding: var(--space-3);
+  height: auto;
+  white-space: normal;
+}
+
+.kind.is-active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.stack--tight { gap: var(--space-1); }
+
+/* --- Face placer ---------------------------------------------------------
+
+   Same shell as the cropper, different rectangle rules: many boxes, free
+   aspect, and drawn filled so the author reads the photo the way a player
+   will.                                                                     */
+
+.placer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.placer__canvas {
+  position: relative;
+  aspect-ratio: var(--frame-aspect, 1.3333);
+  width: 100%;
+  background: var(--stage-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2);
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.placer__img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+}
+
+.placer__boxes {
+  position: absolute;
+  inset: 0;
+}
+
+.placer__box {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-2);
+  cursor: move;
+}
+
+.placer__box.is-selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* An unnamed sticker is the one thing the author still has to do. */
+.placer__box.is-unnamed {
+  border-style: dashed;
+  border-color: var(--negative);
+}
+
+.placer__label {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.placer__grip {
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 12px;
+  height: 12px;
+  background: var(--accent);
+  border-radius: var(--radius-1);
+  cursor: nwse-resize;
+}
+
+.placer__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.placer__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.placer__row {
+  display: grid;
+  grid-template-columns: 1.25rem minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-2);
+}
+
+.placer__row.is-selected {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.placer__n {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+  line-height: 2.2;
+}
+
+.placer__inputs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+@media (max-width: 980px) {
+  .placer,
+  .kinds {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 980px) {
+  .editor__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .editor__side {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    max-height: 40vh;
+  }
+
+  .cropper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .cropper__preview {
+    max-width: 20rem;
+  }
+}
