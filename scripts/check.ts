@@ -1107,3 +1107,77 @@ test('a time limit round-trips through validation, untimed stays untimed', () =>
   const zoom = validatePack({ id: 'pk', name: 'p', version: 1, stages: [stage({ timeLimitMs: 60_000 })] });
   assert.equal(zoom.pack?.stages[0]!.timeLimitMs, undefined);
 });
+
+// ---------------------------------------------------------------------------
+// Answering while paused
+// ---------------------------------------------------------------------------
+
+test('solo: a paused reveal still takes an answer, scored where it froze', () => {
+  // Pause exists to stop the frame so it can be studied; the natural next move
+  // is to say what it is. Refusing meant typing, pressing Enter, and watching
+  // nothing at all happen.
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stage()]);
+  session.start();
+  clock.elapsed = 5000 + 30_000 * 0.4;
+  const frozen = session.progress;
+  session.pause();
+
+  session.submitGuess('Sunflower');
+
+  assert.equal(session.phase, 'RESULT');
+  assert.equal(session.lastResult?.outcome, 'correct');
+  assert.equal(log.events.length, 1);
+  assert.equal(log.events[0]!.progress, frozen, 'scored at the frozen progress, not 0 and not 1');
+  // 5 × 100 × 0.6 for the 40% revealed, then two auto hints (5s and 15s) at
+  // 10% each: 300 × 0.8.
+  assert.equal(log.events[0]!.hintsUsed, 2);
+  assert.equal(log.events[0]!.points, 240);
+});
+
+test('solo: a wrong answer while paused still resolves rather than doing nothing', () => {
+  const { session, clock } = build('solo', [SOLO_PLAYER], [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.pause();
+  session.submitGuess('Daisy');
+  assert.equal(session.phase, 'RESULT');
+  assert.equal(session.lastResult?.outcome, 'incorrect');
+});
+
+test('resolving clears the pause, so the result is built into a settled state', () => {
+  // Otherwise the transport claims to be paused through the result, and P on
+  // the countdown resumes instead of holding — backwards on the first press.
+  const { session, clock } = build('solo', [SOLO_PLAYER], [stage()]);
+  session.start();
+  clock.elapsed = 8000;
+  session.pause();
+  assert.equal(session.paused, true);
+
+  session.submitGuess('Sunflower');
+  assert.equal(session.paused, false, 'the flag does not survive into RESULT');
+});
+
+test('an untimed sticker round can be answered while paused too', () => {
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stickerStage()]);
+  session.start();
+  clock.elapsed = 9000; // past the hold, so the phase is unambiguous
+  session.pause();
+  session.submitGuess('Ada Lovelace');
+  assert.equal(log.events.length, 1, 'the name landed');
+  assert.equal(session.phase, 'REVEALING', 'and the round keeps going — one face is not all of them');
+  assert.equal(session.facesRemaining, 2);
+});
+
+test('a paused game still ignores the buzzer', () => {
+  // Typing an answer is a solo act; claiming the buzzer during a host's
+  // timeout is not, so this one stays refused.
+  const players: Player[] = [
+    { id: 'p1', name: 'Ann', colorToken: '--player-1' },
+    { id: 'p2', name: 'Bo', colorToken: '--player-2' },
+  ];
+  const { session, clock } = build('local', players, [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.pause();
+  assert.equal(session.canBuzz, false);
+});

@@ -515,9 +515,22 @@ export class Session {
     this.bus.emit('guessMode', { modeId });
   }
 
+  /**
+   * Answering is allowed while paused, and deliberately so.
+   *
+   * Pause exists to stop the frame so it can be studied — that is the whole
+   * reason to reach for it mid-reveal — and the natural thing to do once you
+   * have studied it is say what it is. Refusing the answer meant the player
+   * typed, pressed Enter, and watched nothing happen at all, which reads as a
+   * broken input rather than as a rule.
+   *
+   * The clock is stopped, so `progress` is frozen at whatever it read when the
+   * pause landed and the answer scores there. In solo that is between a player
+   * and their conscience; in a room, pause is the host's.
+   */
   submitGuess(input: string): void {
     const stage = this.stage;
-    if (!stage || this.isPaused) return;
+    if (!stage) return;
     if (this.currentPhase !== 'HOLD' && this.currentPhase !== 'REVEALING') return;
     if (this.mode !== 'solo') return;
 
@@ -717,6 +730,18 @@ export class Session {
     const stage = this.stage;
     if (!stage) return;
     this.clock.pause();
+
+    // Answering while paused is allowed, so a stage can arrive here with the
+    // flag still set. The clock is stopped for good now, so a lingering pause
+    // means nothing except a transport that claims to be paused and a P key
+    // that works backwards on the result's countdown — the first press would
+    // resume rather than hold. Cleared before the result exists, so the card
+    // is built into a settled state.
+    if (this.isPaused) {
+      this.isPaused = false;
+      this.bus.emit('paused', { paused: false });
+    }
+
     this.disarmBuzzer();
     this.setPhase('RESOLVING');
     this.result = {

@@ -21,7 +21,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 64 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
+npm test           # 69 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
 npm run build      # typecheck + production build
 ```
 
@@ -103,6 +103,20 @@ one that silently didn't apply.
 **Pause draws nothing on the photograph.** The word used to sit across the
 middle of the image, which hid the thing the host had paused in order to look
 at. The play icon turning amber is the indicator.
+
+**And a paused reveal still takes an answer.** Pause exists to stop the frame
+so it can be studied, and the natural thing to do once you have studied it is
+say what it is. Refusing meant typing, pressing Enter, and watching nothing
+happen at all — which reads as a broken input rather than as a rule. The clock
+is stopped, so `progress` is frozen where the pause landed and the answer
+scores there; in solo that is between a player and their conscience. Buzzing
+stays refused while paused, because claiming the buzzer during a host's
+timeout is not the same kind of act as typing your own answer.
+
+`resolve()` clears the pause flag on the way out, so a stage answered while
+paused arrives at the result in a settled state — otherwise the transport
+claims to be paused with the clock long stopped, and `P` on the countdown
+resumes instead of holding.
 
 **Hints: automatic, with a penalty.** The timer reveals them; each one costs 10%
 of the stage. It matches "display while the image is zoomed out", and in

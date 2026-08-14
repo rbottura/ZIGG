@@ -121,7 +121,22 @@ export function resultCard(data: ResultData, onNext: () => void): ResultView {
     timer = window.setInterval(paint, 100);
   }
 
+  /**
+   * When this card came into existence, so the keypress that *created* it
+   * cannot also dismiss it.
+   *
+   * Answering is Enter in the guess field. That handler calls `preventDefault`
+   * but not `stopPropagation`, so the event carries on bubbling to `document`
+   * — and by the time it gets there, this card has already been built and its
+   * listener attached, because the whole resolve is synchronous. The result
+   * would appear and vanish on one keystroke, and every answer looked like it
+   * skipped the round. `timeStamp` shares its time origin with
+   * `performance.now()`, so this comparison is exact rather than a guess.
+   */
+  const mountedAt = performance.now();
+
   const offKey = on(document, 'keydown', (event: KeyboardEvent) => {
+    if (event.timeStamp <= mountedAt) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     // Both keys already activate a focused button; letting this fire too would
     // advance twice.
