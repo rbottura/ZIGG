@@ -181,7 +181,16 @@ Attribution and adjudication were modal overlays with a full-screen
 `backdrop-filter: blur(8px)` — over the image the room is trying to name.
 Buzzing freezes the reveal precisely so everyone can keep studying that frame,
 so blurring it fought the mechanic. Both cards now render in `.play__panel`,
-in the space the Buzz button occupies, and the stage is never covered.
+in the space the Buzz button occupied, and the stage is never covered.
+
+The adjudication card is **one row at tag scale**. It was written for a 44rem
+modal — headline, big name, an explanatory sentence, a worth readout, two 5rem
+verdict slabs — and inlining that under the photograph made the controls taller
+than the thing being played. None of it was news by then: the host had just
+pressed that player's tag, so who is answering was already on screen. What is
+left is the decision, sized like the control that opened it, and `.verdict`
+deliberately carries the same metrics as `.ptag--action` so the row reads as
+one object handing off to another.
 
 **The result is beside the photograph too, for the same reason.** It used to be
 a modal on the argument that by then the answer is out — which missed that the

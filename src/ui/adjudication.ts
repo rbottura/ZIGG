@@ -6,13 +6,21 @@ export const KEY_CORRECT = 'c';
 export const KEY_INCORRECT = 'x';
 
 /**
- * §10. The buzzing player says the answer out loud; the host presses Correct
- * or Incorrect. No typing, no answer matching, no arguments about synonyms — a
+ * §10. The player says the answer out loud; the host presses Correct or
+ * Incorrect. No typing, no answer matching, no arguments about synonyms — a
  * human is already in the loop and is better at this than `matcher.ts`.
  *
- * The answer is deliberately *not* on screen: everyone in the room is looking
- * at it, so printing it would just let the buzzing player read it back. The
- * host holds one button to check.
+ * One row, at the same scale as the tag that opened it. It used to be a card
+ * written for a 44rem modal — headline, big name, an explanatory sentence, a
+ * worth readout — and inlining that under the photograph made the controls
+ * taller than the thing being played. None of it was news by the time it
+ * appeared: the host had just clicked that player's tag, so who is answering
+ * and what it is worth are both already on screen. What is left is the
+ * decision.
+ *
+ * The answer is still not printed. Everyone in the room is looking at the
+ * screen, so showing it would let the answering player read it back; the host
+ * holds one button to check.
  */
 export function adjudicationCard(
   player: Player | null,
@@ -28,21 +36,24 @@ export function adjudicationCard(
   windowMs: number | null,
   onVerdict: (correct: boolean) => void,
 ): { el: HTMLElement; dispose(): void; setRemaining(ms: number): void } {
+  const timed = windowMs !== null;
+
   // The answer window, shown as a bar that empties. A number ticking down
   // pulls the room's eyes off the player who is trying to speak.
-  const timed = windowMs !== null;
   const countdownFill = el('span', { class: 'countdown__fill' });
   const countdown = timed ? el('div', { class: 'countdown' }, [countdownFill]) : null;
+
   const answer = el('span', { class: 'sr-only', text: stage.answer });
   const peek = el('button', {
-    class: 'btn btn--ghost',
+    class: 'btn btn--quiet verdict',
     type: 'button',
-    text: 'Hold to check the answer',
+    text: 'Check',
+    title: 'Hold to show the answer',
     attrs: { 'aria-describedby': 'zigg-answer-peek' },
   });
 
   const show = () => {
-    answer.className = 'mono';
+    answer.className = 'mono verdicts__answer';
     answer.textContent = [stage.answer, ...stage.aliases].join('  ·  ');
   };
   const hide = () => {
@@ -68,41 +79,35 @@ export function adjudicationCard(
     }),
   ];
 
-  const correct = button(
-    el('span', { text: 'Correct' }),
-    () => onVerdict(true),
-    { class: 'btn--positive' },
-  );
+  const correct = button(el('span', { text: 'Correct' }), () => onVerdict(true), {
+    class: 'btn--positive verdict',
+  });
   correct.appendChild(el('span', { class: 'kbd', text: KEY_CORRECT.toUpperCase() }));
 
-  const incorrect = button(
-    el('span', { text: 'Incorrect' }),
-    () => onVerdict(false),
-    { class: 'btn--negative' },
-  );
+  const incorrect = button(el('span', { text: 'Wrong' }), () => onVerdict(false), {
+    class: 'btn--negative verdict',
+  });
   incorrect.appendChild(el('span', { class: 'kbd', text: KEY_INCORRECT.toUpperCase() }));
 
-  const root = el('div', { class: 'stack' }, [
+  // The player is a tag, not a headline: the same object at the same size as
+  // the one just pressed, so the row reads as "this player → this verdict".
+  const who = player
+    ? el('span', { class: 'ptag', style: colorStyle(player) }, [
+        el('span', { class: 'ptag__n', text: String(playerNumber(player)), attrs: { 'aria-hidden': 'true' } }),
+        el('span', { text: player.name }),
+      ])
+    : el('span', { class: 'eyebrow', text: 'Answering' });
+
+  const root = el('div', { class: 'stack stack--tight' }, [
     countdown,
-    el('span', { class: 'eyebrow', text: 'Answering' }),
-    player
-      ? el('div', { class: 'bigname', style: colorStyle(player) }, [
-          el('span', { class: 'ptag__n', text: String(playerNumber(player)), attrs: { 'aria-hidden': 'true' } }),
-          el('span', { text: player.name }),
-        ])
-      : el('h2', { text: 'Answer now' }),
-    el('p', {
-      class: 'muted',
-      text: timed
-        ? 'Say it out loud. The host decides — before the bar runs out.'
-        : 'The host decides. Take as long as the room needs.',
-    }),
-    el('div', { class: 'row' }, [
-      el('span', { class: 'eyebrow', text: 'worth' }),
-      el('span', { class: 'worth__value mono', text: String(worth) }),
+    el('div', { class: 'verdicts', id: 'zigg-answer-peek' }, [
+      who,
+      correct,
+      incorrect,
+      peek,
+      answer,
+      el('span', { class: 'worth__value mono verdicts__worth', text: String(worth), title: 'Worth now' }),
     ]),
-    el('div', { class: 'verdicts' }, [correct, incorrect]),
-    el('div', { class: 'row', id: 'zigg-answer-peek' }, [peek, answer]),
   ]);
 
   return {

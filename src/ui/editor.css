@@ -268,8 +268,6 @@
   background: var(--accent-soft);
 }
 
-.stack--tight { gap: var(--space-1); }
-
 /* --- Face placer ---------------------------------------------------------
 
    Same shell as the cropper, different rectangle rules: many boxes, free

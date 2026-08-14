@@ -80,6 +80,8 @@ textarea {
   gap: var(--space-3);
 }
 
+.stack--tight { gap: var(--space-1); }
+
 .row {
   display: flex;
   align-items: center;

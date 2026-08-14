@@ -646,34 +646,42 @@
 
 .overlay__card--wide { max-width: 64rem; }
 
-.bigname {
-  --c: var(--player-1);
-  font-size: var(--text-2xl);
-  font-weight: var(--weight-bold);
-  color: var(--c);
-  line-height: var(--leading-tight);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
+/* --- The verdict ----------------------------------------------------------
 
-.bigname .ptag__n {
-  width: 2rem;
-  height: 2rem;
-  font-size: var(--text-sm);
-}
+   One row at tag scale. Two 5rem slabs in a grid made the controls taller than
+   the photograph, and nothing on the old card was news: the host had just
+   pressed that player's tag, so who is answering was already known. What is
+   left is the decision, sized like the thing that opened it.                */
 
 .verdicts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-4);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.verdicts .btn {
-  min-height: 5rem;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: var(--text-lg);
+.verdict {
+  /* Deliberately the same metrics as .ptag--action: the row reads as one
+     object handing off to another, so they must not be different sizes. */
+  min-height: 0;
+  height: auto;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-sm);
+  gap: var(--space-2);
+}
+
+/* Pushed to the end of the row, so the decision sits next to the name. */
+.verdicts__worth {
+  margin-left: auto;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.verdicts__answer {
+  font-size: var(--text-sm);
+  color: var(--text);
+  letter-spacing: var(--tracking-wide);
 }
 
 /* --- Result ---------------------------------------------------------------
@@ -964,17 +972,11 @@ table.grid td.num {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-3);
   background: var(--surface-2);
-  padding: var(--space-4);
+  padding: var(--space-2) var(--space-3);
 }
 
-/* The card was written for a 44rem modal; inline it gets the full width. */
-.play__panel .verdicts .btn {
-  min-height: 3.5rem;
-}
-
-.play__panel .bigname {
-  font-size: var(--text-xl);
-}
+/* Nothing to override any more: the card is one row at tag scale, so it is
+   the same height inline as it would be anywhere else. */
 
 /* --- The answer window ---------------------------------------------------
 
