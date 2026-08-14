@@ -372,6 +372,8 @@ export function createPlayScreen(deps: {
             currentWorth(),
             session.answerIsTimed ? rules.answerWindowMs : null,
             (correct) => session.adjudicate(correct),
+            // Only a claim is withdrawable; a buzz has a window and a cost.
+            session.answerIsTimed ? undefined : () => session.cancelClaim(),
           );
           answerCard.setRemaining(session.answerRemaining);
           showPanel(answerCard);

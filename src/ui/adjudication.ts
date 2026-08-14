@@ -35,6 +35,12 @@ export function adjudicationCard(
    */
   windowMs: number | null,
   onVerdict: (correct: boolean) => void,
+  /**
+   * Back out without a verdict. Given only for a host claim — a mis-tap on a
+   * pill-sized tag is a slip, whereas a buzz is a player committing and must
+   * not be withdrawable.
+   */
+  onCancel?: () => void,
 ): { el: HTMLElement; dispose(): void; setRemaining(ms: number): void } {
   const timed = windowMs !== null;
 
@@ -71,9 +77,22 @@ export function adjudicationCard(
     on(peek, 'keyup', hide),
     on(peek, 'blur', hide),
     on(document, 'keydown', (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      // These are document-level shortcuts on a row that stays mounted while
+      // Settings can be opened over it. Without this, Escape would close the
+      // dialog *and* cancel the claim behind it, and an X typed into a rules
+      // field would score the round wrong from inside a modal.
+      if (document.querySelector('.overlay') || isTyping(event.target)) return;
+
+      // Escape is the undo everywhere else it appears, and this row is the one
+      // place in play where a press cannot otherwise be taken back.
+      if (event.key === 'Escape' && onCancel) {
+        event.preventDefault();
+        onCancel();
+        return;
+      }
       const key = event.key.toLowerCase();
       if (key !== KEY_CORRECT && key !== KEY_INCORRECT) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
       event.preventDefault();
       onVerdict(key === KEY_CORRECT);
     }),
@@ -98,6 +117,11 @@ export function adjudicationCard(
       ])
     : el('span', { class: 'eyebrow', text: 'Answering' });
 
+  const cancel = onCancel
+    ? button(el('span', { text: 'Cancel' }), onCancel, { class: 'btn--quiet verdict' })
+    : null;
+  cancel?.appendChild(el('span', { class: 'kbd', text: 'Esc' }));
+
   const root = el('div', { class: 'stack stack--tight' }, [
     countdown,
     el('div', { class: 'verdicts', id: 'zigg-answer-peek' }, [
@@ -105,10 +129,21 @@ export function adjudicationCard(
       correct,
       incorrect,
       peek,
+      cancel,
       answer,
       el('span', { class: 'worth__value mono verdicts__worth', text: String(worth), title: 'Worth now' }),
     ]),
   ]);
+
+  function isTyping(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    return (
+      target.isContentEditable ||
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    );
+  }
 
   return {
     el: root,

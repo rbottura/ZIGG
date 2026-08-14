@@ -675,6 +675,33 @@ export class Session {
     this.setPhase('ANSWERING');
   }
 
+  /**
+   * Take back a claim. Nothing is logged, nobody is penalised, and the reveal
+   * carries on from exactly where it froze.
+   *
+   * Only a claim can be undone, never a buzz — hence the `answerTimed` guard.
+   * A claim is the host's own action on a room's behalf, and a mis-tap on a
+   * pill-sized tag is a slip rather than a decision. A buzz is a *player*
+   * committing, with the reveal frozen as the prize; letting that be withdrawn
+   * would make buzzing free, which is the one thing the answer window exists
+   * to prevent.
+   */
+  cancelClaim(): void {
+    if (this.currentPhase !== 'ANSWERING' || this.answerTimed) return;
+
+    this.buzzingPlayerId = null;
+    this.pendingVerdict = null;
+    this.answerTimed = true;
+
+    // Back to whichever side of the hold the clock actually stopped on, rather
+    // than assuming the reveal had started — `update` would not put a stage
+    // back into HOLD on its own.
+    this.setPhase(this.clock.elapsed >= this.rules.holdMs ? 'REVEALING' : 'HOLD');
+    // A claim made during a pause leaves that pause standing, so resuming here
+    // would silently un-pause the room.
+    if (!this.isPaused) this.clock.resume();
+  }
+
   /** Every buzz lands here, whatever the source. */
   buzz(event: BuzzEvent = { timestamp: performance.now(), source: 'keyboard' }): void {
     if (!this.canBuzz) return;

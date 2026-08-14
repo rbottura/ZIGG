@@ -1287,3 +1287,92 @@ test('solo has no claim path at all', () => {
   session.claim(SOLO_PLAYER.id);
   assert.equal(session.phase, 'REVEALING', 'nothing happened');
 });
+
+test('cancelling a claim logs nothing and hands the reveal back', () => {
+  const { session, clock, log } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 5000 + 30_000 * 0.3;
+  const frozen = session.progress;
+
+  session.claim('p1');
+  assert.equal(session.phase, 'ANSWERING');
+
+  session.cancelClaim();
+
+  assert.equal(session.phase, 'REVEALING', 'the round carries on');
+  assert.equal(session.currentPlayerId, null, 'nobody is mid-answer');
+  assert.equal(clock.isRunning, true, 'and the clock is going again');
+  assert.equal(session.progress, frozen, 'from exactly where it froze');
+  assert.equal(log.events.length, 0, 'no score event either way');
+  assert.equal(session.isLockedOut('p1'), false, 'and no cooldown — a slip is not a wrong answer');
+});
+
+test('cancelling during the hold goes back to HOLD, not REVEALING', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 2000; // still holding
+  session.claim('p2');
+  session.cancelClaim();
+  assert.equal(session.phase, 'HOLD', 'the hold had not finished, so it has not started revealing');
+});
+
+test('cancelling a claim made while paused leaves the game paused', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 7000;
+  session.pause();
+  session.claim('p1');
+
+  session.cancelClaim();
+  assert.equal(session.phase, 'REVEALING');
+  assert.equal(session.paused, true, 'cancelling is not a resume');
+  assert.equal(clock.isRunning, false, 'so the clock stays stopped');
+
+  session.resume();
+  assert.equal(clock.isRunning, true, 'and resuming still works afterwards');
+});
+
+test('a buzz cannot be cancelled — only a claim can', () => {
+  // Withdrawing a buzz would make buzzing free, which is the one thing the
+  // answer window exists to prevent.
+  const buzzSource: BuzzSource = { start() {}, stop() {} };
+  const rules = { ...DEFAULT_RULES, attributionTiming: 'before' as const };
+  const clock = new Clock();
+  const log = new EventLog(defaultScoring(rules, { penaliseWrong: true }));
+  const session = new Session({
+    mode: 'local',
+    pack: { id: 'pk', name: 'test', version: 1, stages: [stage()] },
+    players: room(),
+    rules,
+    clock,
+    log,
+    guessModes,
+    hints: wordHints(() => 'auto'),
+    faceMatcher: matchFace,
+    buzzSource,
+  });
+  session.start();
+  clock.elapsed = 6000;
+
+  session.buzz({ timestamp: 0, source: 'network', playerId: 'p1' });
+  assert.equal(session.phase, 'ANSWERING');
+  assert.equal(session.answerIsTimed, true, 'a buzz is on the clock');
+
+  session.cancelClaim();
+  assert.equal(session.phase, 'ANSWERING', 'refused — the player still has to answer');
+});
+
+test('cancelling is refused anywhere but a live claim', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+
+  session.cancelClaim();
+  assert.equal(session.phase, 'REVEALING', 'nothing to cancel mid-reveal');
+
+  session.claim('p1');
+  session.adjudicate(true);
+  assert.equal(session.phase, 'RESULT');
+  session.cancelClaim();
+  assert.equal(session.phase, 'RESULT', 'a settled round is not withdrawable');
+});

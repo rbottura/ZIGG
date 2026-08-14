@@ -21,7 +21,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 76 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
+npm test           # 81 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
 npm run build      # typecheck + production build
 ```
 
@@ -171,6 +171,16 @@ buzzing and then stalling would stop the clock for free — a host claim happens
 for and a draining bar would be pressure with no rule behind it. Everything
 else is unchanged: the frozen progress is what the answer scores at, and a
 wrong verdict costs the same penalty and the same ten-second cooldown.
+
+**A claim can be taken back; a buzz cannot.** `cancelClaim()` returns the round
+to whichever side of the hold the clock stopped on, resumes it from exactly
+where it froze, and logs nothing — no penalty, no cooldown. It is offered only
+when `answerTimed` is false, and that asymmetry is the point: a claim is the
+host's own action and a mis-tap on a pill-sized tag is a slip, whereas a buzz
+is a *player* committing with the frozen reveal as the prize. Letting a buzz be
+withdrawn would make buzzing free, which is the one thing the answer window
+exists to prevent. Cancelling a claim made during a pause leaves the pause
+standing, or the undo would quietly restart the room.
 
 Nothing behind the buzzer was deleted. `buzz()`, the attribution picker and the
 answer window are intact and still tested; flip the flag to get them back,
