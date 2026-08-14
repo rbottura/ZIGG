@@ -18,14 +18,21 @@ export function adjudicationCard(
   player: Player | null,
   stage: Stage,
   worth: number,
-  /** The full answer window, so `setRemaining` has something to be a fraction of. */
-  windowMs: number,
+  /**
+   * The full answer window, so `setRemaining` has something to be a fraction
+   * of — or `null` when this answer has no window, which is the case when the
+   * host handed the round to a player who had already spoken. There is nothing
+   * to count down to, and a draining bar would be pressure with no rule behind
+   * it.
+   */
+  windowMs: number | null,
   onVerdict: (correct: boolean) => void,
 ): { el: HTMLElement; dispose(): void; setRemaining(ms: number): void } {
   // The answer window, shown as a bar that empties. A number ticking down
   // pulls the room's eyes off the player who is trying to speak.
+  const timed = windowMs !== null;
   const countdownFill = el('span', { class: 'countdown__fill' });
-  const countdown = el('div', { class: 'countdown' }, [countdownFill]);
+  const countdown = timed ? el('div', { class: 'countdown' }, [countdownFill]) : null;
   const answer = el('span', { class: 'sr-only', text: stage.answer });
   const peek = el('button', {
     class: 'btn btn--ghost',
@@ -84,7 +91,12 @@ export function adjudicationCard(
           el('span', { text: player.name }),
         ])
       : el('h2', { text: 'Answer now' }),
-    el('p', { class: 'muted', text: 'Say it out loud. The host decides — before the bar runs out.' }),
+    el('p', {
+      class: 'muted',
+      text: timed
+        ? 'Say it out loud. The host decides — before the bar runs out.'
+        : 'The host decides. Take as long as the room needs.',
+    }),
     el('div', { class: 'row' }, [
       el('span', { class: 'eyebrow', text: 'worth' }),
       el('span', { class: 'worth__value mono', text: String(worth) }),
@@ -97,6 +109,7 @@ export function adjudicationCard(
     el: root,
 
     setRemaining(ms: number) {
+      if (!countdown || windowMs === null) return;
       const left = Math.min(1, Math.max(0, ms) / Math.max(windowMs, 1));
       countdownFill.style.setProperty('--left', String(left));
       countdown.classList.toggle('is-urgent', left <= 0.34);

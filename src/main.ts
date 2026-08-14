@@ -46,6 +46,21 @@ import { createCorrectionScreen } from './ui/correction.ts';
 import { createFinalScreen } from './ui/scoreboard.ts';
 import { createEditorScreen } from './editor/editor.ts';
 
+/**
+ * The shared spacebar buzzer, off for now.
+ *
+ * It answered "who got in first", which needs a race to be worth anything —
+ * and a room around one screen does not have one: everyone hears who spoke.
+ * What the host actually needs is to say *which player*, which the clickable
+ * tags in the controls now do, and the spacebar is free to be pause in local
+ * multiplayer the way it already is in solo.
+ *
+ * Everything behind it still works. `buzz()`, the attribution picker and the
+ * answer window are intact and tested; flip this to `true` to get the buzzer
+ * back, which is what a phone-based `BuzzSource` would want.
+ */
+const BUZZER_ENABLED: boolean = false;
+
 const THEMES = [
   { id: 'dark', label: 'Darkroom' },
   { id: 'paper', label: 'Paper' },
@@ -208,7 +223,7 @@ function startSession(
     guessModes,
     hints,
     faceMatcher: matchFace,
-    buzzSource: mode === 'local' ? keyboardBuzz() : undefined,
+    buzzSource: mode === 'local' && BUZZER_ENABLED ? keyboardBuzz() : undefined,
     layers: layerRegistry,
     layerHost: () => document.querySelector<HTMLElement>('.stage__frame'),
   });

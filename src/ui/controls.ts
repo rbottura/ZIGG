@@ -51,6 +51,8 @@ export function createControls(
     onModeChange(id: GuessModeId): void;
     onGuess(input: string): void;
     onBuzz(): void;
+    /** Around one screen: the host gives the round to whoever spoke. */
+    onClaim(playerId: string): void;
   },
 ): ControlsView {
   const modesRow = el('div', { class: 'modes' });
@@ -70,6 +72,7 @@ export function createControls(
   let submitButton: HTMLButtonElement | null = null;
   let buzzButton: HTMLButtonElement | null = null;
   let optionButtons: HTMLButtonElement[] = [];
+  let claimButtons: HTMLButtonElement[] = [];
 
   function renderModes(state: ControlsState): void {
     const key = `${state.sessionMode}|${state.modeId}|${state.canChooseMode}|${state.stage?.id ?? ''}|${
@@ -138,13 +141,14 @@ export function createControls(
     submitButton = null;
     buzzButton = null;
 
+    // No buzzer for now. It was a full-width slab for a race that a room
+    // sharing one screen does not actually have — everyone hears who spoke, so
+    // the thing worth pressing is *which player*, not "someone did". The strip
+    // below carries that, and this is one line of instruction instead.
     if (state.sessionMode === 'local') {
-      buzzButton = el(
-        'button',
-        { class: 'buzz', type: 'button', on: { click: () => handlers.onBuzz() } },
-        [el('span', { text: 'Buzz' }), el('span', { class: 'kbd', text: 'Space' })],
+      promptArea.appendChild(
+        el('p', { class: 'muted callout', text: 'Answer out loud — then tap whoever got it.' }),
       );
-      promptArea.appendChild(buzzButton);
       return;
     }
 
@@ -199,6 +203,11 @@ export function createControls(
   function setEnabled(state: ControlsState): void {
     const live = LIVE.includes(state.phase);
     if (buzzButton) buzzButton.disabled = !state.canBuzz;
+    for (const btn of claimButtons) {
+      // A tag is pressable only while the round is live and that player is not
+      // serving a cooldown.
+      btn.disabled = !live || state.lockedOut.includes(btn.dataset.player ?? '');
+    }
     if (input) input.disabled = !live;
     if (submitButton) submitButton.disabled = !live;
     for (const btn of optionButtons) btn.disabled = !live;
@@ -216,14 +225,17 @@ export function createControls(
     if (key === stripKey) return;
     stripKey = key;
     clear(strip);
+    claimButtons = [];
     if (state.sessionMode !== 'local') return;
     for (const player of state.players) {
-      strip.appendChild(
-        playerTag(player, {
-          out: state.lockedOut.includes(player.id),
-          cooldownMs: state.cooldowns[player.id] ?? 0,
-        }),
-      );
+      const tag = playerTag(player, {
+        out: state.lockedOut.includes(player.id),
+        cooldownMs: state.cooldowns[player.id] ?? 0,
+        onClick: () => handlers.onClaim(player.id),
+      }) as HTMLButtonElement;
+      tag.dataset.player = player.id;
+      claimButtons.push(tag);
+      strip.appendChild(tag);
     }
   }
 
@@ -260,8 +272,10 @@ export function createControls(
     render(state) {
       renderModes(state);
       buildPrompt(state);
-      setEnabled(state);
+      // Before `setEnabled`, not after: the strip builds the claim buttons, and
+      // they would otherwise spend a render enabled at a phase that forbids it.
       renderStrip(state);
+      setEnabled(state);
       renderWorth(state);
     },
 

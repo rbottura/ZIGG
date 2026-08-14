@@ -55,6 +55,7 @@ export function createPlayScreen(deps: {
     onModeChange: (id) => session.setGuessMode(id),
     onGuess: (input) => session.submitGuess(input),
     onBuzz: () => session.buzz(),
+    onClaim: (playerId) => session.claim(playerId),
   });
 
   /**
@@ -369,7 +370,7 @@ export function createPlayScreen(deps: {
             findPlayer(session.roster, session.currentPlayerId) ?? null,
             stage,
             currentWorth(),
-            rules.answerWindowMs,
+            session.answerIsTimed ? rules.answerWindowMs : null,
             (correct) => session.adjudicate(correct),
           );
           answerCard.setRemaining(session.answerRemaining);
@@ -486,13 +487,15 @@ export function createPlayScreen(deps: {
       }
 
       /**
-       * Space pauses — but only where it isn't already spoken for. In local
-       * multiplayer it is the buzzer, which outranks everything; on the result
-       * card it advances; and `isTyping` above already protects the answer
-       * field, where a space is just a space. What's left is a solo round with
-       * focus on the chrome, which is exactly when you reach for it.
+       * Space pauses, in both modes now. It used to be the shared buzzer in
+       * local multiplayer, which outranked everything; with the buzzer off, the
+       * most useful thing a host can hit without looking is the one that stops
+       * the reveal so the room can argue about it.
+       *
+       * Still not universal: on the result card it advances, and `isTyping`
+       * above already protects the answer field, where a space is just a space.
        */
-      if (event.key === ' ' && session.mode === 'solo' && LIVE.includes(session.phase)) {
+      if (event.key === ' ' && LIVE.includes(session.phase)) {
         event.preventDefault();
         session.togglePause();
         return;

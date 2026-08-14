@@ -1181,3 +1181,109 @@ test('a paused game still ignores the buzzer', () => {
   session.pause();
   assert.equal(session.canBuzz, false);
 });
+
+// ---------------------------------------------------------------------------
+// Host claim: the tag is the control
+// ---------------------------------------------------------------------------
+
+const room = (): Player[] => [
+  { id: 'p1', name: 'Ann', colorToken: '--player-1' },
+  { id: 'p2', name: 'Bo', colorToken: '--player-2' },
+];
+
+test('claiming freezes the reveal and hands the round straight to that player', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 5000 + 30_000 * 0.2;
+
+  session.claim('p2');
+
+  assert.equal(session.phase, 'ANSWERING', 'no attribution step — the host already said who');
+  assert.equal(session.currentPlayerId, 'p2');
+  assert.equal(clock.isRunning, false, 'the reveal is frozen at the moment of the click');
+  assert.equal(session.answerIsTimed, false, 'and there is no window to run out');
+  assert.equal(session.answerRemaining, 0);
+});
+
+test('a claimed answer never times out on its own', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.claim('p1');
+
+  // The buzz path would have failed the player at answerWindowMs. This one has
+  // no clock running at all, so there is nothing to fire.
+  assert.equal(session.phase, 'ANSWERING');
+  assert.equal(session.answerRemaining, 0, 'reads as no window rather than a full one');
+});
+
+test('the verdict on a claim scores at the frozen reveal, and ends the round', () => {
+  const { session, clock, log } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 5000 + 30_000 * 0.5;
+  session.claim('p2');
+  session.adjudicate(true);
+
+  assert.equal(session.phase, 'RESULT');
+  assert.equal(session.lastResult?.outcome, 'correct');
+  assert.equal(log.events.length, 1);
+  assert.equal(log.events[0]!.playerId, 'p2');
+  // Half revealed on cash, less two auto hints unlocked by 20s: 250 × 0.8.
+  assert.equal(log.events[0]!.points, 200);
+  assert.equal(session.scoreboard().rows.find((r) => r.playerId === 'p2')?.total, 200);
+});
+
+test('a wrong claim costs the penalty and the cooldown, like a wrong buzz', () => {
+  const { session, clock, log } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.claim('p1');
+  session.adjudicate(false);
+
+  assert.equal(log.events[0]!.verdict, 'incorrect');
+  assert.equal(session.isLockedOut('p1'), true, 'still on cooldown');
+  assert.equal(session.phase, 'REVEALING', 'and the round carries on for everyone else');
+});
+
+test('claiming is refused for anyone on cooldown, and outside a live round', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.claim('p1');
+  session.adjudicate(false);
+  assert.equal(session.isLockedOut('p1'), true);
+
+  session.claim('p1');
+  assert.equal(session.phase, 'REVEALING', 'a player serving a cooldown cannot be given the round');
+
+  session.claim('nobody');
+  assert.equal(session.phase, 'REVEALING', 'and neither can someone who is not playing');
+
+  session.claim('p2');
+  session.adjudicate(true);
+  assert.equal(session.phase, 'RESULT');
+  session.claim('p2');
+  assert.equal(session.phase, 'RESULT', 'the result screen is not a live round');
+});
+
+test('claiming works while paused, and the pause does not survive the verdict', () => {
+  const { session, clock } = build('local', room(), [stage()]);
+  session.start();
+  clock.elapsed = 7000;
+  session.pause();
+
+  session.claim('p1');
+  assert.equal(session.phase, 'ANSWERING', 'someone shouting during a pause is still answering');
+
+  session.adjudicate(true);
+  assert.equal(session.phase, 'RESULT');
+  assert.equal(session.paused, false);
+});
+
+test('solo has no claim path at all', () => {
+  const { session, clock } = build('solo', [SOLO_PLAYER], [stage()]);
+  session.start();
+  clock.elapsed = 6000;
+  session.claim(SOLO_PLAYER.id);
+  assert.equal(session.phase, 'REVEALING', 'nothing happened');
+});

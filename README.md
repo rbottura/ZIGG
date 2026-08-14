@@ -21,7 +21,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 69 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
+npm test           # 76 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
 npm run build      # typecheck + production build
 ```
 
@@ -154,6 +154,27 @@ own `Clock` injected beside the reveal clock — the reveal clock is deliberatel
 frozen during `ANSWERING`, and the thing that is frozen cannot also be the
 thing counting you down. Pausing holds the window too, so the host can stop to
 settle an argument without costing the player their turn.
+
+**The buzzer is off, and the player tags are the control.**
+`BUZZER_ENABLED` in `main.ts` is `false`. A shared spacebar answers "who got in
+first", which needs a race to be worth anything — and a room around one screen
+does not have one: everyone hears who spoke. What the host actually needs to
+say is *which player*, so the strip of tags in the controls is now pressable,
+and the full-width Buzz slab it replaced is gone along with the space it took.
+Space is free to be pause in local multiplayer, the way it already was in solo.
+
+`session.claim(playerId)` is the path: it freezes the reveal at the moment of
+the click, attributes to that player, and goes straight to the verdict with
+**no answer window**. The window exists because buzzing freezes the reveal, so
+buzzing and then stalling would stop the clock for free — a host claim happens
+*after* the answer was already said out loud, so there is nothing left to wait
+for and a draining bar would be pressure with no rule behind it. Everything
+else is unchanged: the frozen progress is what the answer scores at, and a
+wrong verdict costs the same penalty and the same ten-second cooldown.
+
+Nothing behind the buzzer was deleted. `buzz()`, the attribution picker and the
+answer window are intact and still tested; flip the flag to get them back,
+which is what a phone-based `BuzzSource` would want.
 
 **The buzz cycle renders in the controls, not over the photograph.**
 Attribution and adjudication were modal overlays with a full-screen

@@ -148,6 +148,16 @@ export class Session {
   private buzzingPlayerId: string | null = null;
   private buzzProgress = 0;
   private buzzHints = 0;
+  /**
+   * Whether the player now answering is on the clock.
+   *
+   * A buzz is timed: it freezes the reveal, so without a window, buzzing and
+   * then stalling stops the clock for free. A host *claim* is not, because it
+   * happens after the answer was already said out loud — there is nothing left
+   * to wait for, and a bar counting down on the host's own decision would be
+   * pressure with no rule behind it.
+   */
+  private answerTimed = true;
   private pendingVerdict: boolean | null = null;
   private result: StageResult | null = null;
   /** Sticker round: ids of the faces already unmasked, in the order named. */
@@ -318,8 +328,13 @@ export class Session {
 
   /** Milliseconds left on the buzzing player's answer window. */
   get answerRemaining(): number {
-    if (this.currentPhase !== 'ANSWERING') return 0;
+    if (this.currentPhase !== 'ANSWERING' || !this.answerTimed) return 0;
     return Math.max(0, this.rules.answerWindowMs - this.answerClock.elapsed);
+  }
+
+  /** Whether the current answer has a window at all. A host claim does not. */
+  get answerIsTimed(): boolean {
+    return this.answerTimed;
   }
 
   scoreboard() {
@@ -350,6 +365,7 @@ export class Session {
     this.pendingVerdict = null;
     this.buzzProgress = 0;
     this.buzzHints = 0;
+    this.answerTimed = true;
     this.result = null;
     this.isPaused = false;
     this.namedFaces = [];
@@ -485,7 +501,7 @@ export class Session {
       this.clock.resume();
       this.armBuzzer();
     }
-    if (this.currentPhase === 'ANSWERING') this.answerClock.resume();
+    if (this.currentPhase === 'ANSWERING' && this.answerTimed) this.answerClock.resume();
     this.bus.emit('paused', { paused: false });
   }
 
@@ -629,6 +645,36 @@ export class Session {
 
   // --- Local multiplayer ---------------------------------------------------
 
+  /**
+   * The host gives the round to a player who has already said the answer.
+   *
+   * The buzzer answers "who got in first", which needs a race and a window to
+   * be fair. Around one screen there is no race — the room hears who spoke —
+   * so this skips straight to the verdict: the reveal freezes at the moment
+   * the host clicked, that reading is what the answer scores at, and the only
+   * thing left is Correct or Incorrect.
+   *
+   * Allowed while paused, for the same reason answering is: pause is for
+   * looking at the frame, and someone shouting the answer during it is still
+   * someone answering.
+   */
+  claim(playerId: string): void {
+    if (this.mode !== 'local') return;
+    if (this.currentPhase !== 'HOLD' && this.currentPhase !== 'REVEALING') return;
+    if (!this.players.some((p) => p.id === playerId)) return;
+    if (this.isLockedOut(playerId)) return;
+
+    this.clock.pause();
+    this.disarmBuzzer();
+    this.buzzProgress = this.progress;
+    this.buzzHints = this.hintsUsed;
+    this.pendingVerdict = null;
+    this.buzzingPlayerId = playerId;
+    this.answerTimed = false;
+    this.bus.emit('attributed', { playerId });
+    this.setPhase('ANSWERING');
+  }
+
   /** Every buzz lands here, whatever the source. */
   buzz(event: BuzzEvent = { timestamp: performance.now(), source: 'keyboard' }): void {
     if (!this.canBuzz) return;
@@ -638,6 +684,7 @@ export class Session {
     this.buzzProgress = this.progress;
     this.buzzHints = this.hintsUsed;
     this.pendingVerdict = null;
+    this.answerTimed = true;
     this.bus.emit('buzz', { event });
 
     // A network buzz arrives already identified and skips attribution — the
@@ -833,7 +880,7 @@ export class Session {
     // The answer window belongs to ANSWERING and nowhere else, so it starts
     // and stops with the phase rather than being wound down by hand at each
     // of the several exits from it.
-    if (phase === 'ANSWERING') {
+    if (phase === 'ANSWERING' && this.answerTimed) {
       this.answerClock.start();
       this.bus.emit('answering', { remainingMs: this.rules.answerWindowMs });
     } else {

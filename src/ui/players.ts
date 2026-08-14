@@ -43,9 +43,36 @@ export function colorStyle(player: Player): Record<string, string> {
  */
 export function playerTag(
   player: Player,
-  opts: { out?: boolean; cooldownMs?: number } = {},
+  opts: { out?: boolean; cooldownMs?: number; onClick?: () => void } = {},
 ): HTMLElement {
   const seconds = opts.cooldownMs ? Math.ceil(opts.cooldownMs / 1000) : 0;
+  const children = [
+    el('span', { class: 'ptag__n', text: String(playerNumber(player)), attrs: { 'aria-hidden': 'true' } }),
+    el('span', { text: player.name }),
+    seconds > 0 ? el('span', { class: 'ptag__cd mono', text: `${seconds}s` }) : null,
+  ];
+
+  // Around one screen the tag *is* the control: the host taps whoever spoke.
+  // Same element and same colour either way, so a tag never changes shape
+  // between the strip that scores and the strip that is pressed.
+  if (opts.onClick) {
+    return el(
+      'button',
+      {
+        class: `ptag ptag--action${opts.out ? ' is-out' : ''}`,
+        type: 'button',
+        style: colorStyle(player),
+        title: opts.out
+          ? seconds
+            ? `${player.name} is out for ${seconds}s`
+            : `${player.name} is out`
+          : `Give this round to ${player.name}`,
+        on: { click: opts.onClick },
+      },
+      children,
+    );
+  }
+
   return el(
     'span',
     {
@@ -55,11 +82,7 @@ export function playerTag(
         ? { title: seconds ? `${player.name} can buzz again in ${seconds}s` : `${player.name} cannot buzz` }
         : {},
     },
-    [
-      el('span', { class: 'ptag__n', text: String(playerNumber(player)), attrs: { 'aria-hidden': 'true' } }),
-      el('span', { text: player.name }),
-      seconds > 0 ? el('span', { class: 'ptag__cd mono', text: `${seconds}s` }) : null,
-    ],
+    children,
   );
 }
 

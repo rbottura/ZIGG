@@ -480,6 +480,8 @@
 
 /* --- Buzzer -------------------------------------------------------------- */
 
+/* The buzzer is off (see BUZZER_ENABLED in main.ts). Kept, because the styles
+   go back with it. */
 .buzz {
   display: flex;
   align-items: center;
@@ -506,12 +508,51 @@
   cursor: not-allowed;
 }
 
+/* One line where the buzzer slab used to be. */
+.callout {
+  font-size: var(--text-sm);
+  letter-spacing: var(--tracking-wide);
+  padding: var(--space-1) 0;
+}
+
 /* --- Players ------------------------------------------------------------- */
 
 .playerstrip {
   display: flex;
   gap: var(--space-2);
   flex-wrap: wrap;
+}
+
+/* --- The tag as a control -------------------------------------------------
+
+   In local multiplayer the strip is not a readout, it is the thing you press:
+   the host taps whoever answered. Same shape and colour as the passive tag, so
+   a player reads as the same object wherever they appear — bigger, because it
+   is now a target for a finger in a room rather than a label.               */
+
+.ptag--action {
+  font: inherit;
+  font-size: var(--text-sm);
+  padding: var(--space-2) var(--space-4);
+  cursor: pointer;
+  transition:
+    background var(--dur-fast) var(--ease),
+    border-color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.ptag--action:hover:not([disabled]) {
+  background: color-mix(in oklab, var(--c) 26%, transparent);
+  border-color: var(--c);
+}
+
+.ptag--action:active:not([disabled]) {
+  transform: translateY(1px);
+}
+
+.ptag--action[disabled] {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .ptag {
