@@ -230,6 +230,16 @@ marks. That is the right answer for an untimed round — it rewards naming
 everyone, not naming fast. The play screen hides the progress bar rather than
 showing one that can never move.
 
+**The name fields commit on `input`, not `change`, and that is load-bearing.**
+Naming a sticker and drawing the next box are one continuous action, and the
+draw is a `pointerdown` on the canvas that calls `preventDefault()` to stop the
+drag selecting text. That also suppresses the focus change, so the field never
+blurs and `change` never fires — and the repaint that follows removed the field
+outright, which fires no blur either. Committing per keystroke is the only
+point at which the name is safe. For the same reason `renderFields` is split
+out of `paint`: a drag repaints on every `pointermove`, and rebuilding a text
+input sixty times a second destroys whatever is being typed into it.
+
 **Stickers can be any graphic.** `Stage.stickerImageId` is a blob key like the
 photograph's, uploaded in the editor and drawn `background-size: cover` over
 each face — the box takes the *face's* aspect, so a stretched cartoon head

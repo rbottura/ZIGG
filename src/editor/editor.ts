@@ -87,12 +87,15 @@ export async function createEditorScreen(deps: {
     save();
   });
 
-  const placer = createFacePlacer((faces) => {
+  const placer = createFacePlacer((faces, change) => {
     const stage = pack.stages[index];
     if (!stage) return;
     stage.faces = faces;
     save();
-    renderList();
+    // Names arrive on every keystroke, and the stage list only shows how many
+    // faces a stage has — so rebuilding it here would redraw every row in the
+    // pack, thumbnails and all, once per letter typed.
+    if (change === 'structure') renderList();
     renderIssues();
   });
 

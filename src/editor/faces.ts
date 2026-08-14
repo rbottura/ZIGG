@@ -25,10 +25,18 @@ export type FacePlacer = {
   destroy(): void;
 };
 
+/**
+ * Whether the set of stickers changed or only what is written on one.
+ *
+ * A name arrives on every keystroke, so the editor needs to know it can skip
+ * the work that only a structural change makes stale.
+ */
+export type FaceChange = 'structure' | 'name';
+
 /** Below this a drag is a click, not an attempt to draw a box. */
 const MIN_DRAG = 0.015;
 
-export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer {
+export function createFacePlacer(onChange: (faces: Face[], change: FaceChange) => void): FacePlacer {
   let faces: Face[] = [];
   let selectedId: string | null = null;
 
@@ -38,14 +46,36 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
   const fields = el('div', { class: 'placer__fields' });
   const warning = el('div', { class: 'stack' });
 
+  /** A sticker was added, removed, moved or resized. Rebuilds everything. */
   function commit(): void {
-    onChange(faces);
+    onChange(faces, 'structure');
     paint();
+  }
+
+  /**
+   * Someone typed. Saves without going near `renderFields`, which is the whole
+   * point: rebuilding the fields is what used to throw the name away.
+   */
+  function commitText(): void {
+    onChange(faces, 'name');
+    paintBoxes();
+    renderWarning();
   }
 
   // --- Painting ------------------------------------------------------------
 
   function paint(): void {
+    paintBoxes();
+    renderFields();
+    renderWarning();
+  }
+
+  /**
+   * The boxes only. Separate from `paint` because a drag repaints on every
+   * pointermove, and rebuilding a text field sixty times a second destroys
+   * whatever is being typed into it.
+   */
+  function paintBoxes(): void {
     clear(boxes);
 
     faces.forEach((face, i) => {
@@ -68,9 +98,6 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
       );
       boxes.appendChild(node);
     });
-
-    renderFields();
-    renderWarning();
   }
 
   function renderWarning(): void {
@@ -99,6 +126,17 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
     }
   }
 
+  function focusName(faceId: string): void {
+    fields.querySelector<HTMLInputElement>(`[data-name-for="${faceId}"]`)?.focus();
+  }
+
+  /** Moves the selection highlight without rebuilding the rows it is on. */
+  function markSelectedRow(): void {
+    for (const row of fields.querySelectorAll<HTMLElement>('.placer__row')) {
+      row.classList.toggle('is-selected', row.dataset.rowFor === selectedId);
+    }
+  }
+
   function renderFields(): void {
     clear(fields);
 
@@ -114,15 +152,30 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
         class: 'input',
         value: face.name,
         placeholder: 'Who is this?',
-        attrs: { 'aria-label': `Name for sticker ${i + 1}` },
+        attrs: { 'aria-label': `Name for sticker ${i + 1}`, 'data-name-for': face.id },
       }) as HTMLInputElement;
-      name.addEventListener('change', () => {
+      /**
+       * `input`, not `change`, and that is the fix rather than a preference.
+       *
+       * `change` fires on blur — and the next thing an author does after
+       * naming a sticker is draw the next box, which is a `pointerdown` on the
+       * canvas that calls `preventDefault()` to stop the drag selecting text.
+       * That also suppresses the focus change, so the field never blurs, so
+       * `change` never fires; the repaint that follows then removed the field
+       * outright, and removing a focused node fires no blur either. The name
+       * was gone with nothing to catch it.
+       */
+      name.addEventListener('input', () => {
         face.name = name.value.trim();
-        commit();
+        commitText();
       });
       name.addEventListener('focus', () => {
+        if (selectedId === face.id) return;
         selectedId = face.id;
-        paint();
+        // Boxes only — repainting the fields here would tear out the field
+        // that just took focus.
+        paintBoxes();
+        markSelectedRow();
       });
 
       const aliases = el('input', {
@@ -131,13 +184,16 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
         placeholder: 'Nicknames, surname alone…',
         attrs: { 'aria-label': `Aliases for sticker ${i + 1}` },
       }) as HTMLInputElement;
-      aliases.addEventListener('change', () => {
+      aliases.addEventListener('input', () => {
         face.aliases = aliases.value.split(',').map((s) => s.trim()).filter(Boolean);
-        commit();
+        commitText();
       });
 
       fields.appendChild(
-        el('div', { class: `placer__row${face.id === selectedId ? ' is-selected' : ''}` }, [
+        el('div', {
+          class: `placer__row${face.id === selectedId ? ' is-selected' : ''}`,
+          attrs: { 'data-row-for': face.id },
+        }, [
           el('span', { class: 'placer__n', text: String(i + 1) }),
           el('div', { class: 'placer__inputs' }, [name, aliases]),
           button('✕', () => {
@@ -231,21 +287,30 @@ export function createFacePlacer(onChange: (faces: Face[]) => void): FacePlacer 
           h: Math.abs(v - mode.anchor.v),
         });
       }
-      paint();
+      // Boxes only: this runs on every frame of the drag.
+      paintBoxes();
     }),
 
     on(canvas, 'pointerup', () => {
       // A click on empty canvas leaves a speck behind; drop it rather than
       // making the author find and delete a 2%-wide sticker.
+      let drawn: Face | null = null;
       if (mode.kind === 'draw') {
         const face = selected();
         if (face && (face.rect.w < MIN_DRAG || face.rect.h < MIN_DRAG)) {
           faces = faces.filter((f) => f.id !== face.id);
           selectedId = null;
+        } else {
+          drawn = face ?? null;
         }
       }
       mode = { kind: 'none' };
       commit();
+      // Drawing a box and saying who is in it is one action, so land in the
+      // field for it. `preventDefault` on pointerdown means focus would
+      // otherwise be left wherever it was, which is a field that no longer
+      // exists.
+      if (drawn) focusName(drawn.id);
     }),
 
     on(canvas, 'pointercancel', () => {
