@@ -34,7 +34,7 @@ import type {
   Stage,
   StageOutcome,
 } from './types.ts';
-import { isStickerStage } from './types.ts';
+import { isStickerStage, stageDurationMs } from './types.ts';
 import type { FaceMatcher, GuessPrompt, GuessRegistry } from '../guess/types.ts';
 import type { HintStrategy } from '../hints/types.ts';
 import type { BuzzEvent, BuzzSource } from '../buzz/types.ts';
@@ -266,13 +266,21 @@ export class Session {
     );
   }
 
-  /** `p = clamp01((t - holdMs) / revealDurationMs)` */
+  /**
+   * `p = clamp01((t - holdMs) / duration)`.
+   *
+   * Pinned at 0 on an untimed stage, which is not a special case so much as the
+   * only coherent reading: progress is "how far through the clock", and there
+   * is no clock. Everything downstream then does the right thing for free —
+   * the score never decays, so every face is worth full marks, which is what an
+   * untimed round should pay: it rewards naming everyone, not naming fast.
+   */
   get progress(): number {
     const stage = this.stage;
     if (!stage) return 0;
-    return clamp01(
-      (this.clock.elapsed - this.rules.holdMs) / Math.max(stage.revealDurationMs, 1),
-    );
+    const duration = stageDurationMs(stage);
+    if (duration === null) return 0;
+    return clamp01((this.clock.elapsed - this.rules.holdMs) / Math.max(duration, 1));
   }
 
   get hintsUnlocked(): number {
@@ -449,9 +457,12 @@ export class Session {
     this.bus.emit('tick', { t, progress: this.progress });
 
     // Timeout only fires on a running clock, so scrubbing the debug slider
-    // past the end while paused doesn't kill the stage.
+    // past the end while paused doesn't kill the stage. An untimed stage is
+    // checked explicitly rather than leaning on `progress` sitting at 0: the
+    // rule is "this stage has no end", not "its progress happens never to
+    // reach 1".
     const live = this.currentPhase === 'HOLD' || this.currentPhase === 'REVEALING';
-    if (live && this.clock.isRunning && this.progress >= 1) {
+    if (live && this.clock.isRunning && stageDurationMs(stage) !== null && this.progress >= 1) {
       this.resolve('timeout', null, null);
     }
   }

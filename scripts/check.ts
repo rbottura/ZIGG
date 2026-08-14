@@ -29,6 +29,7 @@ const { guessModes } = await import('../src/guess/index.ts');
 const { matchFace, ambiguousTokens } = await import('../src/guess/faces.ts');
 const { wordHints } = await import('../src/hints/word.ts');
 const { normaliseCrop, normaliseFaceRect, validatePack } = await import('../src/content/pack.ts');
+const { stageDurationMs } = await import('../src/core/types.ts');
 const { answerFromFilename, pickImageFiles } = await import('../src/editor/bulk.ts');
 
 type Stage = import('../src/core/types.ts').Stage;
@@ -672,11 +673,14 @@ test('sticker stage: wrong names are free, repeats do not double-score', () => {
 });
 
 test('sticker stage: naming everyone ends the stage and totals every face', () => {
-  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stickerStage()]);
+  // Timed, because the point of this one is that the score decays with the
+  // clock — and an untimed round has no clock to decay against.
+  const timed = stickerStage({ timeLimitMs: 30_000 });
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [timed]);
   session.start();
 
   session.submitGuess('Marie Dupont');
-  clock.elapsed = 5000 + 30_000 * 0.5; // half the reveal gone
+  clock.elapsed = 5000 + 30_000 * 0.5; // half the limit gone
   session.submitGuess('Rousseau');
   session.submitGuess('Ada Lovelace');
 
@@ -697,7 +701,10 @@ test('sticker stage: naming everyone ends the stage and totals every face', () =
 });
 
 test('sticker stage: the timer ends it, keeping whatever was named', () => {
-  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stickerStage()]);
+  // A sticker round is untimed unless the author turns a limit on, so this
+  // test has to ask for one.
+  const timed = stickerStage({ timeLimitMs: 30_000 });
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [timed]);
   session.start();
 
   session.submitGuess('Ada Lovelace');
@@ -1031,4 +1038,72 @@ test('an unfinished sticker round is a draft on import, an error in the editor',
   const imported = validatePack(pack, { strict: false });
   assert.equal(imported.ok, true, 'but the file still imports');
   assert.equal(imported.pack?.stages[0]!.faces.length, 1, 'and the face is not dropped');
+});
+
+// ---------------------------------------------------------------------------
+// Sticker rounds are untimed by default
+// ---------------------------------------------------------------------------
+
+test('a sticker round has no clock unless the author turns one on', () => {
+  assert.equal(stageDurationMs(stickerStage()), null, 'absent timeLimitMs means untimed');
+  assert.equal(
+    stageDurationMs(stickerStage({ timeLimitMs: 60_000 })),
+    60_000,
+    'and present means timed',
+  );
+  // revealDurationMs is inherited from the zoom default and must not leak in
+  // as a clock — that reuse is exactly what made untimed impossible before.
+  assert.equal(stickerStage().revealDurationMs, 30_000, 'the field is still there');
+  assert.equal(stageDurationMs(stage()), 30_000, 'a zoom stage is unaffected');
+});
+
+test('an untimed sticker round runs past any clock without ending', () => {
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stickerStage()]);
+  session.start();
+  session.submitGuess('Ada Lovelace');
+
+  // Well past the reveal duration a timed round would have died at.
+  clock.elapsed = 5000 + 30_000;
+  assert.equal(session.phase, 'REVEALING', 'still going');
+  clock.elapsed = 60 * 60 * 1000;
+  assert.equal(session.phase, 'REVEALING', 'still going an hour later');
+  assert.equal(session.progress, 0, 'there is no clock to be a fraction of');
+
+  // Only naming everyone ends it.
+  session.submitGuess('Marie Dupont');
+  session.submitGuess('Jean Rousseau');
+  assert.equal(session.phase, 'RESULT');
+  assert.equal(session.lastResult?.outcome, 'correct');
+  assert.equal(log.events.length, 3, 'every face scored');
+});
+
+test('an untimed round pays full marks per face, since there is no clock to beat', () => {
+  const { session, clock, log } = build('solo', [SOLO_PLAYER], [stickerStage()]);
+  session.start();
+  clock.elapsed = 45_000; // late, on a timed round this would be worth ~nothing
+  session.submitGuess('Ada Lovelace');
+
+  // facePoints 2 → 200 at progress 0, and progress cannot move.
+  assert.equal(log.events[0]!.points, 200, 'naming everyone is the challenge, not naming fast');
+});
+
+test('a time limit round-trips through validation, untimed stays untimed', () => {
+  const roundTrip = (over: Partial<Stage>) =>
+    validatePack({ id: 'pk', name: 'p', version: 1, stages: [stickerStage(over)] })
+      .pack?.stages[0]!;
+
+  assert.equal(roundTrip({ timeLimitMs: 90_000 })?.timeLimitMs, 90_000);
+  assert.equal(roundTrip({})?.timeLimitMs, undefined, 'absent stays absent');
+  // Anything that is not a positive number means "no clock" rather than a
+  // clock of zero, which would end the round the instant it began.
+  for (const junk of [0, -1, NaN, null, 'soon']) {
+    assert.equal(
+      roundTrip({ timeLimitMs: junk as never })?.timeLimitMs,
+      undefined,
+      `${String(junk)} means untimed`,
+    );
+  }
+  // A zoom stage never picks one up, even if a file carries it.
+  const zoom = validatePack({ id: 'pk', name: 'p', version: 1, stages: [stage({ timeLimitMs: 60_000 })] });
+  assert.equal(zoom.pack?.stages[0]!.timeLimitMs, undefined);
 });

@@ -6,7 +6,8 @@ subject. Answering early is worth more than answering late.
 
 A pack can also contain a **sticker round**: the photograph is shown whole with
 every face covered, and each name you type peels one sticker off. Name them all
-before the clock runs out. Solo only for now — see below.
+— untimed by default, or against a clock if the author sets one. Solo only for
+now — see below.
 
 Solo and around-one-screen multiplayer both work end to end. Vite + TypeScript,
 **zero runtime dependencies**: plain DOM, no framework, no CSS framework, and a
@@ -20,7 +21,7 @@ npm run dev        # http://localhost:5173
 ```
 
 ```bash
-npm test           # 60 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
+npm test           # 64 checks: reveal geometry, matcher, scoring, event log, state machine, pack import
 npm run build      # typecheck + production build
 ```
 
@@ -174,6 +175,26 @@ for free, because the scoreboard was already a fold and never a running total.
 Wrong names cost nothing and don't consume an attempt: `attemptsPerStage` is 1
 by default, and ending a six-face photograph on one misfire would make the
 round unplayable.
+
+**And it is untimed by default.** A sticker round is slow by nature — a group
+photograph is read rather than recognised, and eight faces is eight separate
+acts of remembering. A clock turns that into a different and worse game, so
+`Stage.timeLimitMs` is optional and **absent means no clock**; the editor shows
+a switch, off unless the author turns it on, defaulting to a minute when they
+do.
+
+It is its own field rather than a reuse of `revealDurationMs` because the two
+mean different things. A reveal *must* have a duration — pulling back from a
+crop over no time is not a game — so `revealDurationMs` cannot be optional, and
+optionality is the entire point here. `stageDurationMs(stage)` in
+`core/types.ts` is the one place that decides, returning `null` for a stage that
+never ends on its own.
+
+The consequences fall out of `progress`, which is pinned at 0 when there is no
+clock: nothing times out, and the score never decays, so every face pays full
+marks. That is the right answer for an untimed round — it rewards naming
+everyone, not naming fast. The play screen hides the progress bar rather than
+showing one that can never move.
 
 **Stickers can be any graphic.** `Stage.stickerImageId` is a blob key like the
 photograph's, uploaded in the editor and drawn `background-size: cover` over

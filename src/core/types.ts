@@ -64,7 +64,20 @@ export type Stage = {
   kind: StageKind;
   /** The max-zoom framing. Unread on a `stickers` stage. */
   startCrop: Rect;
+  /** How long the zoom reveal takes. Unread on a `stickers` stage. */
   revealDurationMs: number;
+  /**
+   * A `stickers` stage's clock, in milliseconds. **Absent means untimed**, and
+   * absent is the default.
+   *
+   * It is its own field rather than a reuse of `revealDurationMs` because the
+   * two mean different things: a reveal *must* have a duration — pulling back
+   * from a crop over no time is not a game — whereas naming eight faces off a
+   * group photograph is a puzzle with or without a clock, and usually a better
+   * one without. Optionality is the whole point, and `revealDurationMs` cannot
+   * be optional.
+   */
+  timeLimitMs?: number;
   /**
    * On a `zoom` stage, the thing to name. On a `stickers` stage, the caption
    * for the photograph as a whole ("Class of '09") — the names live on
@@ -105,6 +118,19 @@ export function stageKind(stage: Stage): StageKind {
 
 export function isStickerStage(stage: Stage | null): boolean {
   return !!stage && stageKind(stage) === 'stickers' && stage.faces.length > 0;
+}
+
+/**
+ * How long this stage's clock runs, or `null` when the stage never ends on its
+ * own and only the player can finish it.
+ *
+ * Keyed off `isStickerStage` rather than `stageKind` so timing agrees with
+ * behaviour: a `stickers` stage with no faces on it yet is played as a zoom
+ * stage everywhere else, so it is timed like one here too.
+ */
+export function stageDurationMs(stage: Stage): number | null {
+  if (!isStickerStage(stage)) return stage.revealDurationMs;
+  return stage.timeLimitMs ?? null;
 }
 
 /** Array order IS play order. */

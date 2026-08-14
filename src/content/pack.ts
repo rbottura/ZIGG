@@ -46,6 +46,12 @@ export type ValidateOptions = {
 
 export const MAX_HINTS = 5;
 export const DEFAULT_REVEAL_MS = 30_000;
+/**
+ * What a sticker round's clock is set to the moment an author turns it on.
+ * A minute, because these rounds are read-the-photo-and-think slow — the whole
+ * reason they default to untimed.
+ */
+export const DEFAULT_STICKER_LIMIT_MS = 60_000;
 /** Beyond this an inlined export starts to hurt. §15 asks for a warning. */
 export const EXPORT_SIZE_WARN_BYTES = 10 * 1024 * 1024;
 
@@ -191,9 +197,17 @@ export function validatePack(input: unknown, options: ValidateOptions = {}): Val
     if (hints.length > MAX_HINTS) at('warning', `“${label}” has ${hints.length} hints; only the first ${MAX_HINTS} are used.`);
 
     const duration = Number(raw.revealDurationMs);
-    if (!Number.isFinite(duration) || duration <= 0) {
+    // Only a zoom stage is played to this clock, so a sticker round missing it
+    // is not worth a word — its own limit is `timeLimitMs`, and that one is
+    // allowed to be absent.
+    if (!stickers && (!Number.isFinite(duration) || duration <= 0)) {
       at('warning', `“${label}” has no reveal duration; defaulting to ${DEFAULT_REVEAL_MS / 1000}s.`);
     }
+
+    // Absent, zero or junk all mean the same thing: no clock. Only a positive
+    // number turns one on.
+    const limit = Number(raw.timeLimitMs);
+    const timed = stickers && Number.isFinite(limit) && limit > 0;
 
     const crop = isRecord(raw.startCrop) ? raw.startCrop : {};
     const rect = normaliseCrop({
@@ -219,6 +233,7 @@ export function validatePack(input: unknown, options: ValidateOptions = {}): Val
       distractors,
       hints: hints.slice(0, MAX_HINTS),
       faces,
+      ...(timed ? { timeLimitMs: Math.round(limit) } : {}),
       ...(typeof raw.title === 'string' && raw.title.trim() ? { title: raw.title.trim() } : {}),
       ...(typeof raw.stickerImageId === 'string' && raw.stickerImageId
         ? { stickerImageId: raw.stickerImageId }

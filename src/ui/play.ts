@@ -1,5 +1,6 @@
 import type { Session } from '../core/session.ts';
 import type { Phase, RulesConfig, Stage } from '../core/types.ts';
+import { stageDurationMs } from '../core/types.ts';
 import type { RevealStrategy } from '../reveal/types.ts';
 import type { ScoringRule } from '../scoring/types.ts';
 import type { GuessMode } from '../guess/types.ts';
@@ -80,7 +81,14 @@ export function createPlayScreen(deps: {
   /** Total time on the clock for this stage: the hold plus the reveal. */
   function stageSpan(): number {
     const stage = session.stage;
-    return rules.holdMs + (stage?.revealDurationMs ?? 1);
+    const duration = stage ? stageDurationMs(stage) : null;
+    return rules.holdMs + (duration ?? 1);
+  }
+
+  /** An untimed stage has nothing to show a bar of, and nothing to scrub. */
+  function isUntimed(): boolean {
+    const stage = session.stage;
+    return !!stage && stageDurationMs(stage) === null;
   }
 
   // Dragging holds the clock, or it walks out from under the thumb.
@@ -234,6 +242,9 @@ export function createPlayScreen(deps: {
     play.dataset.phase = phase;
     play.dataset.running = String(running);
     progressBar.dataset.phase = phase;
+    // A bar that can never move reads as a broken bar, and a scrubber that
+    // seeks a clock nobody is running is worse than absent.
+    progressBar.hidden = isUntimed();
     counter.textContent = `${session.stageIndex + 1} / ${session.stageCount}`;
     // No 'paused' here and nothing written across the photograph: the
     // transport's play icon is the pause indicator.

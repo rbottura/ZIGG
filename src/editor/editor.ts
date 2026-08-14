@@ -15,6 +15,7 @@ import {
   createPack,
   createStage,
   DEFAULT_REVEAL_MS,
+  DEFAULT_STICKER_LIMIT_MS,
   exportPack,
   importPackFile,
   MAX_HINTS,
@@ -321,17 +322,24 @@ export async function createEditorScreen(deps: {
         stage.hints = value.split('\n').map((s) => s.trim()).filter(Boolean).slice(0, MAX_HINTS);
         save();
       }),
-      number(
-        stickers ? 'Time limit (seconds)' : 'Reveal duration (seconds)',
-        Math.round(stage.revealDurationMs / 1000),
-        3,
-        300,
-        1,
-        (value) => {
-          stage.revealDurationMs = Math.round(value * 1000) || DEFAULT_REVEAL_MS;
-          save();
-        },
-      ),
+      stickers
+        ? timeLimitField(stage.timeLimitMs, (ms) => {
+            if (ms === null) delete stage.timeLimitMs;
+            else stage.timeLimitMs = ms;
+            save();
+            renderForm();
+          })
+        : number(
+            'Reveal duration (seconds)',
+            Math.round(stage.revealDurationMs / 1000),
+            3,
+            300,
+            1,
+            (value) => {
+              stage.revealDurationMs = Math.round(value * 1000) || DEFAULT_REVEAL_MS;
+              save();
+            },
+          ),
       text('Credit / attribution', stage.credit ?? '', (value) => {
         if (value) stage.credit = value;
         else delete stage.credit;
@@ -516,7 +524,7 @@ export async function createEditorScreen(deps: {
       // acts like a file picker would be worse than not showing it.
       'webkitdirectory' in HTMLInputElement.prototype ? bulkFolderButton : null,
     ]),
-    el('label', { class: 'editor__bulkopt' }, [
+    el('label', { class: 'editor__switch' }, [
       downscale,
       el('span', { text: `Downscale to ${IMPORT_MAX_EDGE} px` }),
     ]),
@@ -714,6 +722,42 @@ function kindToggle(current: StageKind, onPick: (kind: StageKind) => void): HTML
         ),
       ),
     ),
+  ]);
+}
+
+/**
+ * A sticker round's clock, which is off unless the author says otherwise.
+ *
+ * Untimed is the default because these rounds are slow by nature — a group
+ * photograph is read, not recognised, and eight faces is eight separate acts of
+ * remembering. A clock turns that into a different, worse game. So the switch
+ * leads and the seconds only appear once it is on: an author who never touches
+ * this gets the untimed round, which is the one they almost always want.
+ */
+function timeLimitField(current: number | undefined, onCommit: (ms: number | null) => void): HTMLElement {
+  const toggle = el('input', {
+    type: 'checkbox',
+    attrs: { 'aria-label': 'Give this sticker round a time limit' },
+  }) as HTMLInputElement;
+  toggle.checked = current !== undefined;
+  toggle.addEventListener('change', () =>
+    onCommit(toggle.checked ? (current ?? DEFAULT_STICKER_LIMIT_MS) : null),
+  );
+
+  return el('div', { class: 'field' }, [
+    el('span', { text: 'Time limit' }),
+    el('label', { class: 'editor__switch' }, [
+      toggle,
+      el('span', { text: toggle.checked ? 'On — the round ends when the clock does.' : 'Off — the round runs until every face is named.' }),
+    ]),
+    current === undefined
+      ? el('span', {
+          class: 'faint',
+          text: 'Sticker rounds take longer than a zoom round; untimed is usually the better game.',
+        })
+      : number('Seconds', Math.round(current / 1000), 10, 900, 5, (value) =>
+          onCommit(Math.round(value * 1000) || DEFAULT_STICKER_LIMIT_MS),
+        ),
   ]);
 }
 
