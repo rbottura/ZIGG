@@ -146,8 +146,28 @@ Attribution and adjudication were modal overlays with a full-screen
 `backdrop-filter: blur(8px)` — over the image the room is trying to name.
 Buzzing freezes the reveal precisely so everyone can keep studying that frame,
 so blurring it fought the mechanic. Both cards now render in `.play__panel`,
-in the space the Buzz button occupies, and the stage is never covered. The
-result card is still a modal, because by then the answer is out.
+in the space the Buzz button occupies, and the stage is never covered.
+
+**The result is beside the photograph too, for the same reason.** It used to be
+a modal on the argument that by then the answer is out — which missed that the
+stage has just tweened all the way back to the whole image, and *that* is the
+payoff the round was built around. Covering it at exactly that moment threw
+away the thing everyone was waiting for. The result now takes over the rail the
+hints were using (`.play__side`, hints and result being alternatives rather than
+a stack), so the full picture stays on screen while the score is read. It no
+longer repeats the round title either, because the band above the image is
+still visible.
+
+**A solo player who got it right gets a five-second countdown, not a button.**
+The answer is already known and the only thing left to do is look at the
+photograph, so a click there buys nothing. Every other ending waits to be
+dismissed: a miss or a timeout is something you want to read, and in
+multiplayer the room is reading the standings. Pause holds the countdown — the
+same key that holds everything else — which is how you say "let me look at this
+for longer". It counts down a tracked remainder rather than to a fixed
+deadline, which is what makes that possible, and the card cancels its timer on
+dispose so a torn-down result can never advance a session it no longer belongs
+to.
 
 **Attribution timing: `before`.** Pick who buzzed, then they answer. Attributing
 afterwards is faster in the happy path but creates a claim problem — once an

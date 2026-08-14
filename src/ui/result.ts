@@ -16,31 +16,51 @@ export type ResultData = {
   players: readonly Player[];
   /** Sticker round: who was named, who got away. */
   faces?: { named: Face[]; missed: Face[]; points: number };
+  /**
+   * Advance on its own after this long, showing a countdown. Set for a solo
+   * correct answer, where the answer is already known and the only thing left
+   * to do is look at the photograph — so making the player click to continue
+   * is a click that buys nothing.
+   */
+  autoAdvanceMs?: number;
 };
 
 /**
- * The payoff screen: the full answer, who scored and how much, and — in
- * multiplayer — the compact standings so the room can see the race.
+ * The payoff: the full answer, who scored and how much, and — in multiplayer —
+ * the compact standings so the room can see the race.
+ *
+ * It renders in the rail beside the photograph rather than over it. The stage
+ * has just pulled all the way back to reveal the whole image, which is the
+ * moment the round has been building to, and covering it with a modal at
+ * exactly that moment threw the payoff away. Same reasoning that moved
+ * attribution and adjudication out of overlays and into `play__panel`.
  */
-export function resultCard(data: ResultData, onNext: () => void): { el: HTMLElement; dispose(): void } {
+export type ResultView = {
+  readonly el: HTMLElement;
+  /** Holds the auto-advance countdown, if this card has one. */
+  setPaused(paused: boolean): void;
+  dispose(): void;
+};
+
+export function resultCard(data: ResultData, onNext: () => void): ResultView {
   const points = data.event?.points ?? 0;
   const tone = points > 0 ? 'is-positive' : points < 0 ? 'is-negative' : 'is-zero';
 
   const next = button(
     el('span', { text: data.isLastStage ? 'Finish' : 'Next stage' }),
-    onNext,
+    () => advance(),
     { class: 'btn--primary btn--lg' },
   );
   next.appendChild(el('span', { class: 'kbd', text: '⏎' }));
 
   const stickerRound = data.faces !== undefined;
+  const countdown = data.autoAdvanceMs ? el('span', { class: 'result__countdown' }) : null;
 
-  const body = el('div', { class: 'stack' }, [
+  const body = el('div', { class: 'stack result' }, [
     el('span', { class: 'eyebrow', text: stickerRound ? faceHeadline(data) : headline(data.outcome) }),
     el('h2', { class: 'result__answer', text: data.stage.answer }),
-    // Repeated from the band above the photo: the result card is a modal over
-    // the whole screen, so that band is no longer on show.
-    data.stage.title ? el('p', { class: 'result__title', text: data.stage.title }) : null,
+    // The title is not repeated here: this sits beside the photograph rather
+    // than over it, so the band above the image is still on show.
     !stickerRound && data.stage.aliases.length
       ? el('p', { class: 'faint', text: `also accepted: ${data.stage.aliases.join(', ')}` })
       : null,
@@ -52,8 +72,54 @@ export function resultCard(data: ResultData, onNext: () => void): { el: HTMLElem
         ])
       : null,
     data.stage.credit ? el('p', { class: 'faint', text: data.stage.credit }) : null,
-    el('div', { class: 'row' }, [next]),
+    el('div', { class: 'row' }, [next, countdown]),
   ]);
+
+  // --- Advancing -----------------------------------------------------------
+
+  let timer = 0;
+  let advanced = false;
+
+  /** Whichever way the stage is left, it is left exactly once. */
+  function advance(): void {
+    if (advanced) return;
+    advanced = true;
+    stop();
+    onNext();
+  }
+
+  function stop(): void {
+    if (timer) clearInterval(timer);
+    timer = 0;
+  }
+
+  let remaining = data.autoAdvanceMs ?? 0;
+  let paused = false;
+  let last = performance.now();
+
+  function paint(): void {
+    if (!countdown) return;
+    const now = performance.now();
+    const delta = now - last;
+    last = now;
+    if (paused) {
+      countdown.textContent = 'Paused';
+      return;
+    }
+    remaining = Math.max(0, remaining - delta);
+    // Ceil, so the last whole second reads "1" rather than flashing 0 for a
+    // frame before it moves on.
+    countdown.textContent = `Next in ${Math.ceil(remaining / 1000)}`;
+    if (remaining <= 0) advance();
+  }
+
+  if (data.autoAdvanceMs && countdown) {
+    paint();
+    // Faster than the second it displays, so the number changes on time rather
+    // than up to a second late. Counting down a tracked remainder rather than
+    // to a fixed deadline is what lets pause actually hold it.
+    timer = window.setInterval(paint, 100);
+  }
 
   const offKey = on(document, 'keydown', (event: KeyboardEvent) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -61,10 +127,34 @@ export function resultCard(data: ResultData, onNext: () => void): { el: HTMLElem
     // advance twice.
     if (event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
-    onNext();
+    advance();
   });
 
-  return { el: body, dispose: offKey };
+  return {
+    el: body,
+    /**
+     * Pause holds the countdown, which is the only way to say "let me look at
+     * this for longer" — and it is the same key that holds everything else in
+     * the game, so there is nothing new to learn.
+     */
+    setPaused(value: boolean) {
+      if (paused === value) return;
+      // Re-baseline first: the elapsed time since the last tick belongs to
+      // whichever state we were in, and resuming must not bill the player for
+      // the time they spent paused.
+      paint();
+      paused = value;
+      last = performance.now();
+      paint();
+    },
+    dispose() {
+      // Stop before unmounting, or a card torn down mid-countdown advances the
+      // session it no longer belongs to.
+      stop();
+      advanced = true;
+      offKey();
+    },
+  };
 }
 
 function scoreLine(data: ResultData, points: number, tone: string): HTMLElement {

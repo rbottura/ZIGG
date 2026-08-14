@@ -14,7 +14,6 @@ import { openSettings } from './settings.ts';
 import { attributionCard } from './attribution.ts';
 import { adjudicationCard } from './adjudication.ts';
 import { resultCard } from './result.ts';
-import { openOverlay, type Overlay } from './overlay.ts';
 import { findPlayer } from './players.ts';
 import { formatPoints } from './scoreboard.ts';
 
@@ -22,6 +21,12 @@ export type PlayScreen = { readonly el: HTMLElement; dispose(): void };
 
 const LIVE: Phase[] = ['HOLD', 'REVEALING'];
 const REVEAL_TWEEN_MS = 700;
+/**
+ * How long a solo player gets to look at the photograph they just named before
+ * the next round starts. Long enough to see what it actually was — the whole
+ * point of pulling the frame back — and short enough not to be a wait.
+ */
+const AUTO_ADVANCE_MS = 5000;
 
 /**
  * Binds the session to the view. Nothing here decides anything about the game;
@@ -132,7 +137,32 @@ export function createPlayScreen(deps: {
     el('span', { class: 'row' }, [phaseLabel, counter, settingsButton]),
   ]);
 
-  const body = el('div', { class: 'play__body' }, [stageView.el, hintRail.el]);
+  /**
+   * The rail beside the photograph. Hints live here while a stage is running
+   * and the result takes it over once one ends — they are alternatives, not a
+   * stack, because a hint is a thing you are still using and the result means
+   * you are done needing it.
+   */
+  const resultSlot = el('div', { class: 'play__result' });
+  const side = el('div', { class: 'play__side' }, [hintRail.el, resultSlot]);
+  const body = el('div', { class: 'play__body' }, [stageView.el, side]);
+
+  let resultView: ReturnType<typeof resultCard> | null = null;
+
+  function closeResult(): void {
+    resultView?.dispose();
+    resultView = null;
+    resultSlot.replaceChildren();
+    side.classList.remove('is-result');
+  }
+
+  function showResult(content: ReturnType<typeof resultCard>): void {
+    closeResult();
+    resultView = content;
+    resultSlot.appendChild(content.el);
+    side.classList.add('is-result');
+    resultSlot.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+  }
 
   /**
    * Where the buzz cycle happens.
@@ -171,24 +201,6 @@ export function createPlayScreen(deps: {
   const play = el('div', { class: 'play' }, [progressBar, top, titleZone, body, footer]);
 
   const root = el('div', { class: 'screen' }, [play]);
-
-  // --- Overlays ------------------------------------------------------------
-
-  let overlay: Overlay | null = null;
-  let overlayDispose: (() => void) | null = null;
-
-  function closeOverlay(): void {
-    overlayDispose?.();
-    overlayDispose = null;
-    overlay?.close();
-    overlay = null;
-  }
-
-  function showOverlay(content: { el: HTMLElement; dispose(): void }, label: string): void {
-    closeOverlay();
-    overlayDispose = content.dispose;
-    overlay = openOverlay(() => content.el, { label });
-  }
 
   // --- Rendering -----------------------------------------------------------
 
@@ -296,7 +308,7 @@ export function createPlayScreen(deps: {
 
   offs.push(
     session.bus.on('stageEnter', ({ stage }) => {
-      closeOverlay();
+      closeResult();
       closePanel();
       cancelReveal();
       stageView.setFlash(null);
@@ -366,7 +378,7 @@ export function createPlayScreen(deps: {
         }
         case 'HOLD':
         case 'REVEALING':
-          closeOverlay();
+          closeResult();
           closePanel();
           break;
         default:
@@ -383,7 +395,14 @@ export function createPlayScreen(deps: {
   );
 
   offs.push(session.bus.on('hints', () => renderHints()));
-  offs.push(session.bus.on('paused', () => renderChrome()));
+  offs.push(
+    session.bus.on('paused', ({ paused }) => {
+      renderChrome();
+      // Pause holds the between-rounds countdown too, so it is a way to keep
+      // looking at the photograph rather than only a way to stop the clock.
+      resultView?.setPaused(paused);
+    }),
+  );
   offs.push(session.bus.on('rejected', () => controls.flashRejected()));
 
   offs.push(
@@ -420,7 +439,13 @@ export function createPlayScreen(deps: {
       renderChrome();
       renderControls();
 
-      showOverlay(
+      // Solo, and they got it: nothing here needs reading, so a countdown is
+      // kinder than a click. Every other ending — a miss, a timeout, or any
+      // multiplayer round where the room is reading the standings — waits to
+      // be dismissed.
+      const autoAdvance = session.mode === 'solo' && result.outcome === 'correct';
+
+      showResult(
         resultCard(
           {
             stage: result.stage,
@@ -432,17 +457,17 @@ export function createPlayScreen(deps: {
             board: session.mode === 'local' ? session.scoreboard() : null,
             players: session.roster,
             ...(result.faces ? { faces: result.faces } : {}),
+            ...(autoAdvance ? { autoAdvanceMs: AUTO_ADVANCE_MS } : {}),
           },
           () => void session.next(),
         ),
-        'Result',
       );
     }),
   );
 
   offs.push(
     session.bus.on('end', () => {
-      closeOverlay();
+      closeResult();
       deps.onFinish();
     }),
   );
@@ -517,7 +542,7 @@ export function createPlayScreen(deps: {
   return {
     el: root,
     dispose() {
-      closeOverlay();
+      closeResult();
       closePanel();
       cancelReveal();
       for (const off of [...offs, ...offScrub]) off();

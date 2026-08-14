@@ -635,17 +635,59 @@
   font-size: var(--text-lg);
 }
 
-/* --- Result -------------------------------------------------------------- */
+/* --- Result ---------------------------------------------------------------
+
+   Beside the photograph, never over it. The stage has just pulled all the way
+   back to show the whole image — that reveal is what the round was building
+   to, and a modal at exactly that moment covered the payoff it had just
+   earned. So the result takes over the rail the hints were using.            */
+
+.play__side {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* The rail has no width of its own until something is in it, so a stage with
+   no hints gives its whole row to the photograph. */
+.play__side:not(.is-result) .play__result {
+  display: none;
+}
+
+.play__side.is-result .hints {
+  display: none;
+}
+
+.play__result {
+  width: 20rem;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-3);
+  background: var(--surface);
+  animation: result-in var(--dur-base) var(--ease) both;
+}
+
+@keyframes result-in {
+  from { opacity: 0; transform: translateX(var(--space-3)); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* The countdown before a solo round advances on its own. Tabular so the digit
+   changing doesn't shuffle the button beside it. */
+.result__countdown {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
 
 .result__answer {
   font-size: var(--text-2xl);
   font-weight: var(--weight-bold);
   line-height: var(--leading-tight);
-}
-
-.result__title {
-  color: var(--text-muted);
-  font-size: var(--text-md);
 }
 
 .result__score {
@@ -1053,6 +1095,13 @@ table.grid td.num {
     flex-direction: row;
     overflow-x: auto;
     padding-bottom: var(--space-1);
+  }
+
+  /* The rail is a band under the photograph rather than a column beside it,
+     so the result takes the full width and is capped by height instead. */
+  .play__result {
+    width: 100%;
+    max-height: 40vh;
   }
 
   .hint {
